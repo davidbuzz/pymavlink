@@ -76,6 +76,17 @@ def _to_pascal_case(name):
     return ''.join(x.capitalize() for x in name.split('_'))
 
 
+def _to_camel_case(name):
+    """Convert snake_case MAVLink field name to camelCase TypeScript identifier."""
+    parts = name.split('_')
+    return parts[0] + ''.join(p.capitalize() for p in parts[1:])
+
+
+def _apply_naming(name, style):
+    """Apply the chosen field-naming style ('snake' or 'camel') to a field name."""
+    return _to_camel_case(name) if style == 'camel' else name
+
+
 def _ts_field_type(f, enum_ts_names):
     """Return the TypeScript type string for a message field."""
     t, n = f.type, f.array_length
@@ -147,11 +158,11 @@ def _scalar_setter(t, off_expr, val_expr):
     }.get(t, f'v.setUint8({off_expr}, {val_expr})')
 
 
-def _encode_stmts(f, off):
+def _encode_stmts(f, off, field_style='snake'):
     """Return list of TS statement strings to encode field f at byte offset off."""
     t, n = f.type, f.array_length
     sz = FIELD_SIZES.get(t, 1)
-    name = f'm.{f.name}'
+    name = f'm.{_apply_naming(f.name, field_style)}'
     fallback = 'BigInt(0)' if t in ('uint64_t', 'int64_t') else '0'
     if n > 0:
         if t == 'char':
@@ -374,7 +385,7 @@ export class MavlinkV2Parser {
 # Plugin entry point
 # ---------------------------------------------------------------------------
 
-def generate(basename, xml):
+def generate(basename, xml, opts=None):
     """mavgen plugin entry point -- called by mavgen.py."""
     # Normalise output extension to .ts
     for old_ext in ('.mjs', '.js'):
@@ -383,6 +394,19 @@ def generate(basename, xml):
             break
     if not basename.endswith('.ts'):
         basename += '.ts'
+
+    # ---- Options (field naming style and discriminator) --------------------
+    field_style   = getattr(opts, 'field_naming',  'snake') if opts else 'snake'
+    discriminator = getattr(opts, 'discriminator', '_msgName') if opts else '_msgName'
+    if not discriminator:
+        discriminator = '_msgName'
+    if not discriminator.startswith('_'):
+        original = discriminator
+        discriminator = '_' + discriminator
+        print(f"Warning: discriminator '{original}' does not start with '_'; "
+              f"using '{discriminator}' to avoid conflicts with MAVLink field names.")
+    # Shorthand for applying the naming style to a field name.
+    fn = lambda n: _apply_naming(n, field_style)  # noqa: E731
 
     # Collect messages across all XML files (ardupilotmega includes common etc.)
     msgs, filelist = [], []
@@ -455,10 +479,10 @@ def generate(basename, xml):
             iface = _to_pascal_case(m.name) + 'Message'
             msg_ts_iface_names[m.name] = iface
             out.write(f'export interface {iface} {{\n')
-            out.write(f"  readonly _msgName: '{m.name.upper()}'\n")
+            out.write(f"  readonly {discriminator}: '{m.name.upper()}'\n")
             for f in m.fields:
                 ts_type = _ts_field_type(f, enum_ts_names)
-                out.write(f'  {f.name}: {ts_type}\n')
+                out.write(f'  {fn(f.name)}: {ts_type}\n')
             out.write('}\n\n')
 
         # ---- Discriminated union + envelope types ---------------------------
@@ -508,7 +532,7 @@ def generate(basename, xml):
             out.write(f'function decode_{m.name}(p: Uint8Array): {iface} {{\n')
             out.write('  const v = new DataView(p.buffer, p.byteOffset, p.byteLength)\n')
             out.write('  return {\n')
-            out.write(f"    _msgName: '{m.name.upper()}',\n")
+            out.write(f"    {discriminator}: '{m.name.upper()}',\n")
             for f in m.ordered_fields:
                 expr = _decode_expr(f, offs[f.name])
                 # Cast to enum type when applicable
@@ -516,7 +540,7 @@ def generate(basename, xml):
                         and f.array_length == 0
                         and f.type not in ('uint64_t', 'int64_t')):
                     expr = f'{expr} as {enum_ts_names[f.enum]}'
-                out.write(f'    {f.name}: {expr},\n')
+                out.write(f'    {fn(f.name)}: {expr},\n')
             out.write('  }\n')
             out.write('}\n\n')
 
@@ -529,7 +553,7 @@ def generate(basename, xml):
             out.write(f'  const p = new Uint8Array({plen})\n')
             out.write('  const v = new DataView(p.buffer)\n')
             for f in m.ordered_fields:
-                for stmt in _encode_stmts(f, offs[f.name]):
+                for stmt in _encode_stmts(f, offs[f.name], field_style):
                     out.write(f'{stmt}\n')
             out.write('  return p\n')
             out.write('}\n\n')
@@ -544,16 +568,17 @@ def generate(basename, xml):
         out.write('}\n\n')
 
         out.write('function encodePayload(msg: MavlinkMessage): Uint8Array {\n')
-        out.write("  switch (msg._msgName) {\n")
+        out.write(f'  switch (msg.{discriminator}) {{\n')
         for m in msgs:
             out.write(f"    case '{m.name.upper()}': return encode_{m.name}(msg)\n")
         # exhaustive check — TypeScript will warn if a case is missing
-        out.write("    default: { const _exhaustive: never = msg; throw new Error(`Unsupported: ${(_exhaustive as {_msgName: string})._msgName}`) }\n")
+        ts_error_expr = '${' + f'(_exhaustive as {{{discriminator}: string}}).{discriminator}' + '}'
+        out.write(f'    default: {{ const _exhaustive: never = msg; throw new Error(`Unsupported: {ts_error_expr}`) }}\n')
         out.write('  }\n')
         out.write('}\n\n')
 
         # ---- Parser class ---------------------------------------------------
-        out.write(_PARSER_CLASS)
+        out.write(_PARSER_CLASS.replace('_msgName', discriminator))
 
         # ---- Field-type metadata export ------------------------------------
         out.write('\nexport const MSG_FIELD_TYPES: Record<string, Record<string, { type: string; array_length: number }>> = {\n')
@@ -561,7 +586,7 @@ def generate(basename, xml):
             ftypes = field_types_meta[name]
             out.write(f'  {name!r}: {{\n')
             for fname, info in ftypes.items():
-                out.write(f'    {fname!r}: {{type: {info["type"]!r}, array_length: {info["array_length"]}}},\n')
+                out.write(f'    {repr(fn(fname))}: {{type: {info["type"]!r}, array_length: {info["array_length"]}}},\n')
             out.write('  },\n')
         out.write('}\n')
 
@@ -572,3 +597,9 @@ def generate(basename, xml):
     with open(json_path, 'w') as jf:
         json.dump(field_types_meta, jf, separators=(',', ':'))
     print(f'Generated {json_path} OK')
+
+    # ---- Generator config JSON (read by make_tests.py) ---------------------
+    config_path = basename[:-3] + '-config.json'
+    with open(config_path, 'w') as cf:
+        json.dump({'discriminator': discriminator, 'fieldNaming': field_style}, cf, separators=(',', ':'))
+    print(f'Generated {config_path} OK')

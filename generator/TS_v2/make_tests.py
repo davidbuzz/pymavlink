@@ -33,6 +33,7 @@ Prerequisites:
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -40,7 +41,11 @@ from pathlib import Path
 
 SCRIPT_DIR   = Path(__file__).resolve().parent
 C_BINARY_DIR = (SCRIPT_DIR / "../C/test/posix").resolve()
-TYPES_JSON   = SCRIPT_DIR / "mavlink-generated-parser-types.json"
+# Allow the Makefile to override paths via env vars so both variants share
+# this script. Fall back to fixed names for standalone / manual use.
+TYPES_JSON   = Path(os.environ.get("TYPES_JSON",  str(SCRIPT_DIR / "mavlink-generated-parser-types.json")))
+CONFIG_JSON  = Path(os.environ.get("CONFIG_JSON", str(SCRIPT_DIR / "mavlink-generated-parser-config.json")))
+COMPILED_JS  = Path(os.environ.get("COMPILED_JS", str(SCRIPT_DIR / "mavlink-generated-parser.js")))
 DIALECTS     = ["ardupilotmega", "common"]
 VERSIONS     = [1, 2]
 
@@ -51,6 +56,21 @@ def load_types() -> dict:
         sys.exit(f"ERROR: {TYPES_JSON} not found. Run mavgen_TS_v2.py first.")
     with open(TYPES_JSON) as f:
         return json.load(f)
+
+def load_config() -> dict:
+    """Load generator config (discriminator, fieldNaming). Falls back to defaults."""
+    if CONFIG_JSON.exists():
+        with open(CONFIG_JSON) as f:
+            return json.load(f)
+    return {"discriminator": "_msgName", "fieldNaming": "snake"}
+
+
+def apply_naming(name: str, style: str) -> str:
+    """Apply the field-naming style to a snake_case name (mirrors mavgen_TS_v2.py)."""
+    if style != 'camel':
+        return name
+    parts = name.split('_')
+    return parts[0] + ''.join(p.capitalize() for p in parts[1:])
 
 # ── C binary runner ───────────────────────────────────────────────────────────
 
@@ -141,7 +161,7 @@ def hex_to_js_bytes(hex_line: str) -> str:
 
 # ── Assertion generator ───────────────────────────────────────────────────────
 
-def make_assertions(msgname: str, fields: dict[str, str], field_types: dict) -> list[str]:
+def make_assertions(msgname: str, fields: dict[str, str], field_types: dict, field_style: str = 'snake') -> list[str]:
     msg_types = field_types.get(msgname, {})
     lines: list[str] = []
     for fname, raw in fields.items():
@@ -149,10 +169,11 @@ def make_assertions(msgname: str, fields: dict[str, str], field_types: dict) -> 
         if info is None: continue
         ctype     = info["type"]
         array_len = info["array_length"]
+        dfname    = apply_naming(fname, field_style)  # display name in TS assertions
 
         if ctype == "char" and array_len > 0:
             inner = raw.replace("\\", "\\\\").replace('"', '\\"')
-            lines.append(f'  assert.strictEqual(msg.{fname}, "{inner}");')
+            lines.append(f'  assert.strictEqual(msg.{dfname}, "{inner}");')
             continue
 
         if ctype in ("float", "double") and array_len > 0:
@@ -163,7 +184,7 @@ def make_assertions(msgname: str, fields: dict[str, str], field_types: dict) -> 
                 js_vals = ", ".join(f"Math.fround({p})" for p in parts)
             else:
                 js_vals = ", ".join(str(float(p)) for p in parts)
-            lines.append(f"  assert.deepStrictEqual(Array.from(msg.{fname}), [{js_vals}]);")
+            lines.append(f"  assert.deepStrictEqual(Array.from(msg.{dfname}), [{js_vals}]);")
             continue
 
         if array_len > 0:
@@ -172,41 +193,42 @@ def make_assertions(msgname: str, fields: dict[str, str], field_types: dict) -> 
             parts = [x.strip() for x in inner.split(",") if x.strip()]
             if ctype in ("int64_t", "uint64_t"):
                 js_arr = "[" + ", ".join(f"BigInt('{p.strip()}')" for p in parts) + "]"
-                lines.append(f"  assert.deepStrictEqual(msg.{fname}.map(String), {js_arr}.map(String));")
+                lines.append(f"  assert.deepStrictEqual(msg.{dfname}.map(String), {js_arr}.map(String));")
             else:
                 nums = [str(c_int(p)) for p in parts]
-                lines.append(f"  assert.deepStrictEqual(Array.from(msg.{fname}), [{', '.join(nums)}]);")
+                lines.append(f"  assert.deepStrictEqual(Array.from(msg.{dfname}), [{', '.join(nums)}]);")
             continue
 
         if ctype == "float":
             try: val = float(raw.strip())
             except (ValueError, TypeError): continue
-            lines.append(f"  assert.strictEqual(msg.{fname}, Math.fround({val}));")
+            lines.append(f"  assert.strictEqual(msg.{dfname}, Math.fround({val}));")
             continue
 
         if ctype == "double":
             try: val = float(raw.strip())
             except (ValueError, TypeError): continue
-            lines.append(f"  assert.strictEqual(msg.{fname}, {val});")
+            lines.append(f"  assert.strictEqual(msg.{dfname}, {val});")
             continue
 
         if ctype in ("int64_t", "uint64_t"):
             val = raw.strip()
             # C binary prints some uint64 as hex showing only lower 32 bits — skip those
             if not (val.startswith("0x") or val.startswith("0X") or val.startswith("-0x")):
-                lines.append(f"  assert.strictEqual(msg.{fname}, BigInt('{val}'));")
+                lines.append(f"  assert.strictEqual(msg.{dfname}, BigInt('{val}'));")
             continue
 
         try: val = c_int(raw)
         except (ValueError, TypeError): continue
-        lines.append(f"  assert.strictEqual(msg.{fname}, {val});")
+        lines.append(f"  assert.strictEqual(msg.{dfname}, {val});")
     return lines
 
 # ── Test emitter ──────────────────────────────────────────────────────────────
 
-def emit_test(test_id, hex_line, sysid, compid, seq, msgname, fields, dialect, version, field_types):
+def emit_test(test_id, hex_line, sysid, compid, seq, msgname, fields, dialect, version, field_types,
+              discriminator='_msgName', field_style='snake'):
     js_bytes     = hex_to_js_bytes(hex_line)
-    assert_lines = make_assertions(msgname, fields, field_types)
+    assert_lines = make_assertions(msgname, fields, field_types, field_style)
 
     label = f"mavlink v{version} conformance #{test_id}: {msgname} sysid:{sysid} seq:{seq} ({dialect})"
     out: list[str] = []
@@ -217,7 +239,7 @@ def emit_test(test_id, hex_line, sysid, compid, seq, msgname, fields, dialect, v
     out.append(f"  assert.strictEqual(envelopes.length, 1, 'should parse exactly 1 envelope');")
     out.append(f"  const env = envelopes[0];")
     out.append(f"  const msg = env.message;")
-    out.append(f"  assert.strictEqual(msg._msgName, '{msgname}');")
+    out.append(f"  assert.strictEqual(msg.{discriminator}, '{msgname}');")
     out.append(f"  assert.strictEqual(env.header.systemId, {sysid});")
     out.append(f"  assert.strictEqual(env.header.componentId, {compid});")
     out.append(f"  assert.strictEqual(env.header.sequence, {seq});")
@@ -233,33 +255,42 @@ def emit_test(test_id, hex_line, sysid, compid, seq, msgname, fields, dialect, v
     out.append("")
     return "\n".join(out)
 
-# ── File header ───────────────────────────────────────────────────────────────
+# ── File header ───────────────────────────────────────────────────────────────────────────────
 
-FILE_HEADER = """\
-// Auto-generated by make_tests.py — do not edit.
-// Regenerate: python3 make_tests.py > conformance.test.mjs
-//
-// Tests MAVLink v1 AND v2 frames (ardupilotmega + common) against
-// the generated parser in mavlink-generated-parser.js.
-//
-// Run: node --test conformance.test.mjs
+def make_file_header(compiled_js: Path, discriminator: str) -> str:
+    js_name = compiled_js.name
+    test_name = compiled_js.stem + '.test.mjs'
+    lines = [
+        f"// Auto-generated by make_tests.py — do not edit.",
+        f"// Regenerate: python3 make_tests.py > {test_name}",
+        f"//",
+        f"// Tests MAVLink v1 AND v2 frames (ardupilotmega + common) against",
+        f"// the generated parser in {js_name}.",
+        f"// Discriminator field: {discriminator}",
+        f"//",
+        f"// Run: node --test {test_name}",
+        f"",
+        f"import assert from 'node:assert/strict'",
+        f"import test from 'node:test'",
+        f"import {{ MavlinkV2Parser }} from './{js_name}'",
+        f"",
+        f"function stripZeros(a) {{",
+        f"  let e = a.length",
+        f"  while (e > 1 && a[e - 1] === 0) e--",
+        f"  return a.subarray(0, e)",
+        f"}}",
+        f"",
+    ]
+    return '\n'.join(lines)
 
-import assert from 'node:assert/strict'
-import test from 'node:test'
-import { MavlinkV2Parser } from './mavlink-generated-parser.js'
-
-function stripZeros(a) {
-  let e = a.length
-  while (e > 1 && a[e - 1] === 0) e--
-  return a.subarray(0, e)
-}
-"""
-
-# ── Main ──────────────────────────────────────────────────────────────────────
+# ── Main ───────────────────────────────────────────────────────────────────────────────
 
 def main() -> None:
-    field_types = load_types()
-    print(FILE_HEADER)
+    field_types   = load_types()
+    config        = load_config()
+    discriminator = config.get('discriminator', '_msgName')
+    field_style   = config.get('fieldNaming', 'snake')
+    print(make_file_header(COMPILED_JS, discriminator))
     test_id = 1
     seen: set[tuple] = set()
 
@@ -275,7 +306,8 @@ def main() -> None:
                 if key in seen: continue
                 seen.add(key)
                 print(emit_test(test_id, hex_line, sysid, compid, seq,
-                                msgname, fields, dialect, version, field_types))
+                                msgname, fields, dialect, version, field_types,
+                                discriminator, field_style))
                 test_id += 1
 
     print(f"// {test_id - 1} tests generated total")

@@ -285,7 +285,7 @@ def mavgen(opts, args):
         mavgen_spin2.generate(opts.output, xml)
     elif opts.language == 'ts_v2':
         from . import mavgen_TS_v2
-        mavgen_TS_v2.generate(opts.output, xml)
+        mavgen_TS_v2.generate(opts.output, xml, opts)
     elif opts.language == 'ada':
         from . import mavgen_ada
         if opts.wire_protocol == mavparse.PROTOCOL_1_0:
@@ -302,12 +302,14 @@ def mavgen(opts, args):
 
 # build all the dialects in the dialects subpackage
 class Opts(object):
-    def __init__(self, output, wire_protocol=DEFAULT_WIRE_PROTOCOL, language=DEFAULT_LANGUAGE, validate=DEFAULT_VALIDATE, strict_units=DEFAULT_STRICT_UNITS):
+    def __init__(self, output, wire_protocol=DEFAULT_WIRE_PROTOCOL, language=DEFAULT_LANGUAGE, validate=DEFAULT_VALIDATE, strict_units=DEFAULT_STRICT_UNITS, field_naming='snake', discriminator='_msgName'):
         self.wire_protocol = wire_protocol
         self.language = language
         self.output = output
         self.validate = validate
         self.strict_units = strict_units
+        self.field_naming = field_naming
+        self.discriminator = discriminator
 
 
 def mavgen_python_dialect(dialect, wire_protocol):
