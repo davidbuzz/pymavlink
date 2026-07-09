@@ -24,7 +24,7 @@ parser.add_argument("--lang", dest="language", choices=mavgen.supportedLanguages
 parser.add_argument("--wire-protocol", choices=[mavparse.PROTOCOL_0_9, mavparse.PROTOCOL_1_0, mavparse.PROTOCOL_2_0], default=mavgen.DEFAULT_WIRE_PROTOCOL, help="MAVLink protocol version. [default: %(default)s]")
 parser.add_argument("--no-validate", action="store_false", dest="validate", default=mavgen.DEFAULT_VALIDATE, help="Do not perform XML validation. Can speed up code generation if XML files are known to be correct.")
 parser.add_argument("--strict-units", action="store_true", dest="strict_units", default=mavgen.DEFAULT_STRICT_UNITS, help="Perform validation of units attributes.")
-parser.add_argument("--field-naming", choices=['snake', 'camel'], default='snake', dest="field_naming",
+parser.add_argument("--field-naming", choices=['both'], default='both', dest="field_naming",
                     help="[TS_v2] Field naming style for generated TypeScript interfaces. [default: %(default)s]")
 parser.add_argument("--discriminator", default='_msgName', dest="discriminator",
                     help="[TS_v2] Name of the message-type discriminator field. Must start with '_' "

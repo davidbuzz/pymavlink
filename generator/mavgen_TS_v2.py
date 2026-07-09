@@ -252,6 +252,49 @@ function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
 """
 
 # ---------------------------------------------------------------------------
+# Static template: dual-access proxy helpers (emitted only for --field-naming=both)
+# ---------------------------------------------------------------------------
+
+_DUAL_PROXY_HELPERS = """\
+// ── Dual-access helpers (snake_case stored; camelCase proxied) ──────────────
+// Decoded messages store canonical snake_case fields.  A Proxy intercepts
+// camelCase property reads and translates them, so both
+//   msg.target_system  and  msg.targetSystem  work at runtime.
+// TypeScript sees both spellings via the _WithCamelKeys<T> mapped type.
+// _-prefixed fields (_msgName, _type) are NOT translated \u2014 they are real props.
+
+function _camelToSnake(s: string): string {
+  return s.replace(/([A-Z])/g, (_match, c: string) => '_' + c.toLowerCase())
+}
+function _dualProxy<T extends object>(obj: T): _WithCamelKeys<T> {
+  return new Proxy(obj, {
+    get(target, prop, receiver) {
+      if (typeof prop === 'string' && !(prop in target)) {
+        const snake = _camelToSnake(prop)
+        if (snake in target) return (target as Record<string, unknown>)[snake]
+      }
+      return Reflect.get(target, prop, receiver)
+    },
+    has(target, prop) {
+      if (prop in target) return true
+      if (typeof prop === 'string') return _camelToSnake(prop) in target
+      return false
+    },
+  }) as _WithCamelKeys<T>
+}
+// _-prefixed keys (discriminators like _msgName, _type) are excluded from
+// camelCase aliasing since they don't follow snake_case naming conventions.
+type _CamelCaseKey<S extends string> =
+  S extends `${infer P}_${infer Q}${infer R}`
+    ? `${P}${Uppercase<Q>}${_CamelCaseKey<R>}`
+    : S
+export type _WithCamelKeys<T> = T & {
+  readonly [K in keyof T as K extends `_${string}` ? never : _CamelCaseKey<string & K>]: T[K]
+}
+
+"""
+
+# ---------------------------------------------------------------------------
 # Static template: parser class (TypeScript version)
 # ---------------------------------------------------------------------------
 
@@ -407,6 +450,10 @@ def generate(basename, xml, opts=None):
               f"using '{discriminator}' to avoid conflicts with MAVLink field names.")
     # Shorthand for applying the naming style to a field name.
     fn = lambda n: _apply_naming(n, field_style)  # noqa: E731
+    # In 'both' mode: canonical storage is snake_case; a Proxy provides camelCase.
+    is_both      = (field_style == 'both')
+    switch_disc  = '_msgName' if is_both else discriminator
+    encode_style = 'snake'    if is_both else field_style
 
     # Collect messages across all XML files (ardupilotmega includes common etc.)
     msgs, filelist = [], []
@@ -454,6 +501,8 @@ def generate(basename, xml, opts=None):
         # ---- Preamble (helper functions with TS types) ----------------------
         out.write(_PREAMBLE)
         out.write(f'// Generated from: {", ".join(filelist)}\n\n')
+        if is_both:
+            out.write(_DUAL_PROXY_HELPERS)
 
         # ---- MAVLink enums --------------------------------------------------
         out.write('// \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\n')
@@ -478,12 +527,23 @@ def generate(basename, xml, opts=None):
         for m in msgs:
             iface = _to_pascal_case(m.name) + 'Message'
             msg_ts_iface_names[m.name] = iface
-            out.write(f'export interface {iface} {{\n')
-            out.write(f"  readonly {discriminator}: '{m.name.upper()}'\n")
-            for f in m.fields:
-                ts_type = _ts_field_type(f, enum_ts_names)
-                out.write(f'  {fn(f.name)}: {ts_type}\n')
-            out.write('}\n\n')
+            if is_both:
+                # Raw interface (snake_case) + a WithCamelKeys type alias
+                out.write(f'interface {iface}Raw {{\n')
+                out.write(f"  readonly _msgName: '{m.name.upper()}'\n")
+                out.write(f"  readonly _type: '{m.name.upper()}'\n")
+                for f in m.fields:
+                    ts_type = _ts_field_type(f, enum_ts_names)
+                    out.write(f'  {f.name}: {ts_type}\n')
+                out.write('}\n')
+                out.write(f'export type {iface} = _WithCamelKeys<{iface}Raw>\n\n')
+            else:
+                out.write(f'export interface {iface} {{\n')
+                out.write(f"  readonly {discriminator}: '{m.name.upper()}'\n")
+                for f in m.fields:
+                    ts_type = _ts_field_type(f, enum_ts_names)
+                    out.write(f'  {fn(f.name)}: {ts_type}\n')
+                out.write('}\n\n')
 
         # ---- Discriminated union + envelope types ---------------------------
         out.write('export type MavlinkMessage =\n')
@@ -531,8 +591,13 @@ def generate(basename, xml, opts=None):
             offs = _offsets(m)
             out.write(f'function decode_{m.name}(p: Uint8Array): {iface} {{\n')
             out.write('  const v = new DataView(p.buffer, p.byteOffset, p.byteLength)\n')
-            out.write('  return {\n')
-            out.write(f"    {discriminator}: '{m.name.upper()}',\n")
+            if is_both:
+                out.write('  return _dualProxy({\n')
+                out.write(f"    _msgName: '{m.name.upper()}',\n")
+                out.write(f"    _type: '{m.name.upper()}',\n")
+            else:
+                out.write('  return {\n')
+                out.write(f"    {discriminator}: '{m.name.upper()}',\n")
             for f in m.ordered_fields:
                 expr = _decode_expr(f, offs[f.name])
                 # Cast to enum type when applicable
@@ -541,7 +606,10 @@ def generate(basename, xml, opts=None):
                         and f.type not in ('uint64_t', 'int64_t')):
                     expr = f'{expr} as {enum_ts_names[f.enum]}'
                 out.write(f'    {fn(f.name)}: {expr},\n')
-            out.write('  }\n')
+            if is_both:
+                out.write(f'  }}) as {iface}\n')
+            else:
+                out.write('  }\n')
             out.write('}\n\n')
 
         # ---- Per-message encode functions (typed) ---------------------------
@@ -553,7 +621,7 @@ def generate(basename, xml, opts=None):
             out.write(f'  const p = new Uint8Array({plen})\n')
             out.write('  const v = new DataView(p.buffer)\n')
             for f in m.ordered_fields:
-                for stmt in _encode_stmts(f, offs[f.name], field_style):
+                for stmt in _encode_stmts(f, offs[f.name], encode_style):
                     out.write(f'{stmt}\n')
             out.write('  return p\n')
             out.write('}\n\n')
@@ -568,17 +636,17 @@ def generate(basename, xml, opts=None):
         out.write('}\n\n')
 
         out.write('function encodePayload(msg: MavlinkMessage): Uint8Array {\n')
-        out.write(f'  switch (msg.{discriminator}) {{\n')
+        out.write(f'  switch (msg.{switch_disc}) {{\n')
         for m in msgs:
             out.write(f"    case '{m.name.upper()}': return encode_{m.name}(msg)\n")
         # exhaustive check — TypeScript will warn if a case is missing
-        ts_error_expr = '${' + f'(_exhaustive as {{{discriminator}: string}}).{discriminator}' + '}'
+        ts_error_expr = '${' + f'(_exhaustive as {{{switch_disc}: string}}).{switch_disc}' + '}'
         out.write(f'    default: {{ const _exhaustive: never = msg; throw new Error(`Unsupported: {ts_error_expr}`) }}\n')
         out.write('  }\n')
         out.write('}\n\n')
 
         # ---- Parser class ---------------------------------------------------
-        out.write(_PARSER_CLASS.replace('_msgName', discriminator))
+        out.write(_PARSER_CLASS.replace('_msgName', switch_disc))
 
         # ---- Field-type metadata export ------------------------------------
         out.write('\nexport const MSG_FIELD_TYPES: Record<string, Record<string, { type: string; array_length: number }>> = {\n')

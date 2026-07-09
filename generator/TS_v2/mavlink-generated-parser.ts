@@ -55,6 +55,42 @@ function concatBytes(a: Uint8Array, b: Uint8Array): Uint8Array {
 }
 // Generated from: ardupilotmega.xml, common.xml, uAvionix.xml, icarous.xml, loweheiser.xml, cubepilot.xml, csAirLink.xml, standard.xml, minimal.xml
 
+// ── Dual-access helpers (snake_case stored; camelCase proxied) ──────────────
+// Decoded messages store canonical snake_case fields.  A Proxy intercepts
+// camelCase property reads and translates them, so both
+//   msg.target_system  and  msg.targetSystem  work at runtime.
+// TypeScript sees both spellings via the _WithCamelKeys<T> mapped type.
+// _-prefixed fields (_msgName, _type) are NOT translated — they are real props.
+
+function _camelToSnake(s: string): string {
+  return s.replace(/([A-Z])/g, (_match, c: string) => '_' + c.toLowerCase())
+}
+function _dualProxy<T extends object>(obj: T): _WithCamelKeys<T> {
+  return new Proxy(obj, {
+    get(target, prop, receiver) {
+      if (typeof prop === 'string' && !(prop in target)) {
+        const snake = _camelToSnake(prop)
+        if (snake in target) return (target as Record<string, unknown>)[snake]
+      }
+      return Reflect.get(target, prop, receiver)
+    },
+    has(target, prop) {
+      if (prop in target) return true
+      if (typeof prop === 'string') return _camelToSnake(prop) in target
+      return false
+    },
+  }) as _WithCamelKeys<T>
+}
+// _-prefixed keys (discriminators like _msgName, _type) are excluded from
+// camelCase aliasing since they don't follow snake_case naming conventions.
+type _CamelCaseKey<S extends string> =
+  S extends `${infer P}_${infer Q}${infer R}`
+    ? `${P}${Uppercase<Q>}${_CamelCaseKey<R>}`
+    : S
+export type _WithCamelKeys<T> = T & {
+  readonly [K in keyof T as K extends `_${string}` ? never : _CamelCaseKey<string & K>]: T[K]
+}
+
 // ───────────────────────────────────────────────────────────────────────────────
 // MAVLink enums
 // ───────────────────────────────────────────────────────────────────────────────
@@ -2208,6 +2244,21 @@ export enum AirspeedSensorFlags {
   AIRSPEED_SENSOR_USING = 2,  // True if the data from this sensor is being actively used by the flight controller for guidance, navigation or control.
 }
 
+export enum GlobalPositionSrc {
+  GLOBAL_POSITION_SRC_UNKNOWN = 0,  // Source is unknown or not one of the listed types.
+  GLOBAL_POSITION_SRC_GNSS = 1,  // Global Navigation Satellite System (e.g.: GPS, Galileo, Glonass, BeiDou).
+  GLOBAL_POSITION_SRC_VISION = 2,  // Vision system (e.g.: map matching).
+  GLOBAL_POSITION_SRC_PSEUDOLITES = 3,  // A pseudo-satellite system using transceiver beacons to perform GNSS-like positioning.
+  GLOBAL_POSITION_SRC_TERRAIN = 4,  // Terrain referenced navigation.
+  GLOBAL_POSITION_SRC_MAGNETIC = 5,  // Magnetic positioning.
+  GLOBAL_POSITION_SRC_ESTIMATOR = 6,  // Estimated position based on various sensors (eg. a Kalman Filter).
+}
+
+export enum GlobalPositionFlags {
+  GLOBAL_POSITION_UNHEALTHY = 1,  // Unhealthy sensor/estimator.
+  GLOBAL_POSITION_PRIMARY = 2,  // True if the data originates from or is consumed by the primary estimator.
+}
+
 export enum UavionixAdsbOutDynamicState {
   UAVIONIX_ADSB_OUT_DYNAMIC_STATE_INTENT_CHANGE = 1,
   UAVIONIX_ADSB_OUT_DYNAMIC_STATE_AUTOPILOT_ENABLED = 2,
@@ -2650,8 +2701,9 @@ export enum MavComponent {
 // Message interfaces
 // ───────────────────────────────────────────────────────────────────────────────
 
-export interface SensorOffsetsMessage {
+interface SensorOffsetsMessageRaw {
   readonly _msgName: 'SENSOR_OFFSETS'
+  readonly _type: 'SENSOR_OFFSETS'
   mag_ofs_x: number
   mag_ofs_y: number
   mag_ofs_z: number
@@ -2665,25 +2717,31 @@ export interface SensorOffsetsMessage {
   accel_cal_y: number
   accel_cal_z: number
 }
+export type SensorOffsetsMessage = _WithCamelKeys<SensorOffsetsMessageRaw>
 
-export interface SetMagOffsetsMessage {
+interface SetMagOffsetsMessageRaw {
   readonly _msgName: 'SET_MAG_OFFSETS'
+  readonly _type: 'SET_MAG_OFFSETS'
   target_system: number
   target_component: number
   mag_ofs_x: number
   mag_ofs_y: number
   mag_ofs_z: number
 }
+export type SetMagOffsetsMessage = _WithCamelKeys<SetMagOffsetsMessageRaw>
 
-export interface MeminfoMessage {
+interface MeminfoMessageRaw {
   readonly _msgName: 'MEMINFO'
+  readonly _type: 'MEMINFO'
   brkval: number
   freemem: number
   freemem32: number
 }
+export type MeminfoMessage = _WithCamelKeys<MeminfoMessageRaw>
 
-export interface ApAdcMessage {
+interface ApAdcMessageRaw {
   readonly _msgName: 'AP_ADC'
+  readonly _type: 'AP_ADC'
   adc1: number
   adc2: number
   adc3: number
@@ -2691,9 +2749,11 @@ export interface ApAdcMessage {
   adc5: number
   adc6: number
 }
+export type ApAdcMessage = _WithCamelKeys<ApAdcMessageRaw>
 
-export interface DigicamConfigureMessage {
+interface DigicamConfigureMessageRaw {
   readonly _msgName: 'DIGICAM_CONFIGURE'
+  readonly _type: 'DIGICAM_CONFIGURE'
   target_system: number
   target_component: number
   mode: number
@@ -2706,9 +2766,11 @@ export interface DigicamConfigureMessage {
   extra_param: number
   extra_value: number
 }
+export type DigicamConfigureMessage = _WithCamelKeys<DigicamConfigureMessageRaw>
 
-export interface DigicamControlMessage {
+interface DigicamControlMessageRaw {
   readonly _msgName: 'DIGICAM_CONTROL'
+  readonly _type: 'DIGICAM_CONTROL'
   target_system: number
   target_component: number
   session: number
@@ -2720,9 +2782,11 @@ export interface DigicamControlMessage {
   extra_param: number
   extra_value: number
 }
+export type DigicamControlMessage = _WithCamelKeys<DigicamControlMessageRaw>
 
-export interface MountConfigureMessage {
+interface MountConfigureMessageRaw {
   readonly _msgName: 'MOUNT_CONFIGURE'
+  readonly _type: 'MOUNT_CONFIGURE'
   target_system: number
   target_component: number
   mount_mode: MavMountMode
@@ -2730,9 +2794,11 @@ export interface MountConfigureMessage {
   stab_pitch: number
   stab_yaw: number
 }
+export type MountConfigureMessage = _WithCamelKeys<MountConfigureMessageRaw>
 
-export interface MountControlMessage {
+interface MountControlMessageRaw {
   readonly _msgName: 'MOUNT_CONTROL'
+  readonly _type: 'MOUNT_CONTROL'
   target_system: number
   target_component: number
   input_a: number
@@ -2740,9 +2806,11 @@ export interface MountControlMessage {
   input_c: number
   save_position: number
 }
+export type MountControlMessage = _WithCamelKeys<MountControlMessageRaw>
 
-export interface MountStatusMessage {
+interface MountStatusMessageRaw {
   readonly _msgName: 'MOUNT_STATUS'
+  readonly _type: 'MOUNT_STATUS'
   target_system: number
   target_component: number
   pointing_a: number
@@ -2750,9 +2818,11 @@ export interface MountStatusMessage {
   pointing_c: number
   mount_mode: MavMountMode
 }
+export type MountStatusMessage = _WithCamelKeys<MountStatusMessageRaw>
 
-export interface FencePointMessage {
+interface FencePointMessageRaw {
   readonly _msgName: 'FENCE_POINT'
+  readonly _type: 'FENCE_POINT'
   target_system: number
   target_component: number
   idx: number
@@ -2760,16 +2830,20 @@ export interface FencePointMessage {
   lat: number
   lng: number
 }
+export type FencePointMessage = _WithCamelKeys<FencePointMessageRaw>
 
-export interface FenceFetchPointMessage {
+interface FenceFetchPointMessageRaw {
   readonly _msgName: 'FENCE_FETCH_POINT'
+  readonly _type: 'FENCE_FETCH_POINT'
   target_system: number
   target_component: number
   idx: number
 }
+export type FenceFetchPointMessage = _WithCamelKeys<FenceFetchPointMessageRaw>
 
-export interface AhrsMessage {
+interface AhrsMessageRaw {
   readonly _msgName: 'AHRS'
+  readonly _type: 'AHRS'
   omegaIx: number
   omegaIy: number
   omegaIz: number
@@ -2778,9 +2852,11 @@ export interface AhrsMessage {
   error_rp: number
   error_yaw: number
 }
+export type AhrsMessage = _WithCamelKeys<AhrsMessageRaw>
 
-export interface SimstateMessage {
+interface SimstateMessageRaw {
   readonly _msgName: 'SIMSTATE'
+  readonly _type: 'SIMSTATE'
   roll: number
   pitch: number
   yaw: number
@@ -2793,15 +2869,19 @@ export interface SimstateMessage {
   lat: number
   lng: number
 }
+export type SimstateMessage = _WithCamelKeys<SimstateMessageRaw>
 
-export interface HwstatusMessage {
+interface HwstatusMessageRaw {
   readonly _msgName: 'HWSTATUS'
+  readonly _type: 'HWSTATUS'
   Vcc: number
   I2Cerr: number
 }
+export type HwstatusMessage = _WithCamelKeys<HwstatusMessageRaw>
 
-export interface RadioMessage {
+interface RadioMessageRaw {
   readonly _msgName: 'RADIO'
+  readonly _type: 'RADIO'
   rssi: number
   remrssi: number
   txbuf: number
@@ -2810,9 +2890,11 @@ export interface RadioMessage {
   rxerrors: number
   fixed: number
 }
+export type RadioMessage = _WithCamelKeys<RadioMessageRaw>
 
-export interface LimitsStatusMessage {
+interface LimitsStatusMessageRaw {
   readonly _msgName: 'LIMITS_STATUS'
+  readonly _type: 'LIMITS_STATUS'
   limits_state: LimitsState
   last_trigger: number
   last_action: number
@@ -2823,50 +2905,64 @@ export interface LimitsStatusMessage {
   mods_required: LimitModule
   mods_triggered: LimitModule
 }
+export type LimitsStatusMessage = _WithCamelKeys<LimitsStatusMessageRaw>
 
-export interface WindMessage {
+interface WindMessageRaw {
   readonly _msgName: 'WIND'
+  readonly _type: 'WIND'
   direction: number
   speed: number
   speed_z: number
 }
+export type WindMessage = _WithCamelKeys<WindMessageRaw>
 
-export interface Data16Message {
+interface Data16MessageRaw {
   readonly _msgName: 'DATA16'
+  readonly _type: 'DATA16'
   type: number
   len: number
   data: Uint8Array
 }
+export type Data16Message = _WithCamelKeys<Data16MessageRaw>
 
-export interface Data32Message {
+interface Data32MessageRaw {
   readonly _msgName: 'DATA32'
+  readonly _type: 'DATA32'
   type: number
   len: number
   data: Uint8Array
 }
+export type Data32Message = _WithCamelKeys<Data32MessageRaw>
 
-export interface Data64Message {
+interface Data64MessageRaw {
   readonly _msgName: 'DATA64'
+  readonly _type: 'DATA64'
   type: number
   len: number
   data: Uint8Array
 }
+export type Data64Message = _WithCamelKeys<Data64MessageRaw>
 
-export interface Data96Message {
+interface Data96MessageRaw {
   readonly _msgName: 'DATA96'
+  readonly _type: 'DATA96'
   type: number
   len: number
   data: Uint8Array
 }
+export type Data96Message = _WithCamelKeys<Data96MessageRaw>
 
-export interface RangefinderMessage {
+interface RangefinderMessageRaw {
   readonly _msgName: 'RANGEFINDER'
+  readonly _type: 'RANGEFINDER'
   distance: number
   voltage: number
 }
+export type RangefinderMessage = _WithCamelKeys<RangefinderMessageRaw>
 
-export interface AirspeedAutocalMessage {
+interface AirspeedAutocalMessageRaw {
   readonly _msgName: 'AIRSPEED_AUTOCAL'
+  readonly _type: 'AIRSPEED_AUTOCAL'
   vx: number
   vy: number
   vz: number
@@ -2880,9 +2976,11 @@ export interface AirspeedAutocalMessage {
   Pby: number
   Pcz: number
 }
+export type AirspeedAutocalMessage = _WithCamelKeys<AirspeedAutocalMessageRaw>
 
-export interface RallyPointMessage {
+interface RallyPointMessageRaw {
   readonly _msgName: 'RALLY_POINT'
+  readonly _type: 'RALLY_POINT'
   target_system: number
   target_component: number
   idx: number
@@ -2894,16 +2992,20 @@ export interface RallyPointMessage {
   land_dir: number
   flags: RallyFlags
 }
+export type RallyPointMessage = _WithCamelKeys<RallyPointMessageRaw>
 
-export interface RallyFetchPointMessage {
+interface RallyFetchPointMessageRaw {
   readonly _msgName: 'RALLY_FETCH_POINT'
+  readonly _type: 'RALLY_FETCH_POINT'
   target_system: number
   target_component: number
   idx: number
 }
+export type RallyFetchPointMessage = _WithCamelKeys<RallyFetchPointMessageRaw>
 
-export interface CompassmotStatusMessage {
+interface CompassmotStatusMessageRaw {
   readonly _msgName: 'COMPASSMOT_STATUS'
+  readonly _type: 'COMPASSMOT_STATUS'
   throttle: number
   current: number
   interference: number
@@ -2911,9 +3013,11 @@ export interface CompassmotStatusMessage {
   CompensationY: number
   CompensationZ: number
 }
+export type CompassmotStatusMessage = _WithCamelKeys<CompassmotStatusMessageRaw>
 
-export interface Ahrs2Message {
+interface Ahrs2MessageRaw {
   readonly _msgName: 'AHRS2'
+  readonly _type: 'AHRS2'
   roll: number
   pitch: number
   yaw: number
@@ -2921,9 +3025,11 @@ export interface Ahrs2Message {
   lat: number
   lng: number
 }
+export type Ahrs2Message = _WithCamelKeys<Ahrs2MessageRaw>
 
-export interface CameraStatusMessage {
+interface CameraStatusMessageRaw {
   readonly _msgName: 'CAMERA_STATUS'
+  readonly _type: 'CAMERA_STATUS'
   time_usec: bigint
   target_system: number
   cam_idx: number
@@ -2934,9 +3040,11 @@ export interface CameraStatusMessage {
   p3: number
   p4: number
 }
+export type CameraStatusMessage = _WithCamelKeys<CameraStatusMessageRaw>
 
-export interface CameraFeedbackMessage {
+interface CameraFeedbackMessageRaw {
   readonly _msgName: 'CAMERA_FEEDBACK'
+  readonly _type: 'CAMERA_FEEDBACK'
   time_usec: bigint
   target_system: number
   cam_idx: number
@@ -2952,15 +3060,19 @@ export interface CameraFeedbackMessage {
   flags: CameraFeedbackFlags
   completed_captures: number
 }
+export type CameraFeedbackMessage = _WithCamelKeys<CameraFeedbackMessageRaw>
 
-export interface Battery2Message {
+interface Battery2MessageRaw {
   readonly _msgName: 'BATTERY2'
+  readonly _type: 'BATTERY2'
   voltage: number
   current_battery: number
 }
+export type Battery2Message = _WithCamelKeys<Battery2MessageRaw>
 
-export interface Ahrs3Message {
+interface Ahrs3MessageRaw {
   readonly _msgName: 'AHRS3'
+  readonly _type: 'AHRS3'
   roll: number
   pitch: number
   yaw: number
@@ -2972,31 +3084,39 @@ export interface Ahrs3Message {
   v3: number
   v4: number
 }
+export type Ahrs3Message = _WithCamelKeys<Ahrs3MessageRaw>
 
-export interface AutopilotVersionRequestMessage {
+interface AutopilotVersionRequestMessageRaw {
   readonly _msgName: 'AUTOPILOT_VERSION_REQUEST'
+  readonly _type: 'AUTOPILOT_VERSION_REQUEST'
   target_system: number
   target_component: number
 }
+export type AutopilotVersionRequestMessage = _WithCamelKeys<AutopilotVersionRequestMessageRaw>
 
-export interface RemoteLogDataBlockMessage {
+interface RemoteLogDataBlockMessageRaw {
   readonly _msgName: 'REMOTE_LOG_DATA_BLOCK'
+  readonly _type: 'REMOTE_LOG_DATA_BLOCK'
   target_system: number
   target_component: number
   seqno: MavRemoteLogDataBlockCommands
   data: Uint8Array
 }
+export type RemoteLogDataBlockMessage = _WithCamelKeys<RemoteLogDataBlockMessageRaw>
 
-export interface RemoteLogBlockStatusMessage {
+interface RemoteLogBlockStatusMessageRaw {
   readonly _msgName: 'REMOTE_LOG_BLOCK_STATUS'
+  readonly _type: 'REMOTE_LOG_BLOCK_STATUS'
   target_system: number
   target_component: number
   seqno: number
   status: MavRemoteLogDataBlockStatuses
 }
+export type RemoteLogBlockStatusMessage = _WithCamelKeys<RemoteLogBlockStatusMessageRaw>
 
-export interface LedControlMessage {
+interface LedControlMessageRaw {
   readonly _msgName: 'LED_CONTROL'
+  readonly _type: 'LED_CONTROL'
   target_system: number
   target_component: number
   instance: number
@@ -3004,9 +3124,11 @@ export interface LedControlMessage {
   custom_len: number
   custom_bytes: Uint8Array
 }
+export type LedControlMessage = _WithCamelKeys<LedControlMessageRaw>
 
-export interface MagCalProgressMessage {
+interface MagCalProgressMessageRaw {
   readonly _msgName: 'MAG_CAL_PROGRESS'
+  readonly _type: 'MAG_CAL_PROGRESS'
   compass_id: number
   cal_mask: number
   cal_status: MagCalStatus
@@ -3017,9 +3139,11 @@ export interface MagCalProgressMessage {
   direction_y: number
   direction_z: number
 }
+export type MagCalProgressMessage = _WithCamelKeys<MagCalProgressMessageRaw>
 
-export interface EkfStatusReportMessage {
+interface EkfStatusReportMessageRaw {
   readonly _msgName: 'EKF_STATUS_REPORT'
+  readonly _type: 'EKF_STATUS_REPORT'
   flags: EkfStatusFlags
   velocity_variance: number
   pos_horiz_variance: number
@@ -3028,9 +3152,11 @@ export interface EkfStatusReportMessage {
   terrain_alt_variance: number
   airspeed_variance: number
 }
+export type EkfStatusReportMessage = _WithCamelKeys<EkfStatusReportMessageRaw>
 
-export interface PidTuningMessage {
+interface PidTuningMessageRaw {
   readonly _msgName: 'PID_TUNING'
+  readonly _type: 'PID_TUNING'
   axis: PidTuningAxis
   desired: number
   achieved: number
@@ -3041,9 +3167,11 @@ export interface PidTuningMessage {
   SRate: number
   PDmod: number
 }
+export type PidTuningMessage = _WithCamelKeys<PidTuningMessageRaw>
 
-export interface DeepstallMessage {
+interface DeepstallMessageRaw {
   readonly _msgName: 'DEEPSTALL'
+  readonly _type: 'DEEPSTALL'
   landing_lat: number
   landing_lon: number
   path_lat: number
@@ -3055,9 +3183,11 @@ export interface DeepstallMessage {
   cross_track_error: number
   stage: DeepstallStage
 }
+export type DeepstallMessage = _WithCamelKeys<DeepstallMessageRaw>
 
-export interface GimbalReportMessage {
+interface GimbalReportMessageRaw {
   readonly _msgName: 'GIMBAL_REPORT'
+  readonly _type: 'GIMBAL_REPORT'
   target_system: number
   target_component: number
   delta_time: number
@@ -3071,68 +3201,86 @@ export interface GimbalReportMessage {
   joint_el: number
   joint_az: number
 }
+export type GimbalReportMessage = _WithCamelKeys<GimbalReportMessageRaw>
 
-export interface GimbalControlMessage {
+interface GimbalControlMessageRaw {
   readonly _msgName: 'GIMBAL_CONTROL'
+  readonly _type: 'GIMBAL_CONTROL'
   target_system: number
   target_component: number
   demanded_rate_x: number
   demanded_rate_y: number
   demanded_rate_z: number
 }
+export type GimbalControlMessage = _WithCamelKeys<GimbalControlMessageRaw>
 
-export interface GimbalTorqueCmdReportMessage {
+interface GimbalTorqueCmdReportMessageRaw {
   readonly _msgName: 'GIMBAL_TORQUE_CMD_REPORT'
+  readonly _type: 'GIMBAL_TORQUE_CMD_REPORT'
   target_system: number
   target_component: number
   rl_torque_cmd: number
   el_torque_cmd: number
   az_torque_cmd: number
 }
+export type GimbalTorqueCmdReportMessage = _WithCamelKeys<GimbalTorqueCmdReportMessageRaw>
 
-export interface GoproHeartbeatMessage {
+interface GoproHeartbeatMessageRaw {
   readonly _msgName: 'GOPRO_HEARTBEAT'
+  readonly _type: 'GOPRO_HEARTBEAT'
   status: GoproHeartbeatStatus
   capture_mode: GoproCaptureMode
   flags: GoproHeartbeatFlags
 }
+export type GoproHeartbeatMessage = _WithCamelKeys<GoproHeartbeatMessageRaw>
 
-export interface GoproGetRequestMessage {
+interface GoproGetRequestMessageRaw {
   readonly _msgName: 'GOPRO_GET_REQUEST'
+  readonly _type: 'GOPRO_GET_REQUEST'
   target_system: number
   target_component: number
   cmd_id: GoproCommand
 }
+export type GoproGetRequestMessage = _WithCamelKeys<GoproGetRequestMessageRaw>
 
-export interface GoproGetResponseMessage {
+interface GoproGetResponseMessageRaw {
   readonly _msgName: 'GOPRO_GET_RESPONSE'
+  readonly _type: 'GOPRO_GET_RESPONSE'
   cmd_id: GoproCommand
   status: GoproRequestStatus
   value: Uint8Array
 }
+export type GoproGetResponseMessage = _WithCamelKeys<GoproGetResponseMessageRaw>
 
-export interface GoproSetRequestMessage {
+interface GoproSetRequestMessageRaw {
   readonly _msgName: 'GOPRO_SET_REQUEST'
+  readonly _type: 'GOPRO_SET_REQUEST'
   target_system: number
   target_component: number
   cmd_id: GoproCommand
   value: Uint8Array
 }
+export type GoproSetRequestMessage = _WithCamelKeys<GoproSetRequestMessageRaw>
 
-export interface GoproSetResponseMessage {
+interface GoproSetResponseMessageRaw {
   readonly _msgName: 'GOPRO_SET_RESPONSE'
+  readonly _type: 'GOPRO_SET_RESPONSE'
   cmd_id: GoproCommand
   status: GoproRequestStatus
 }
+export type GoproSetResponseMessage = _WithCamelKeys<GoproSetResponseMessageRaw>
 
-export interface RpmMessage {
+interface RpmMessageRaw {
   readonly _msgName: 'RPM'
+  readonly _type: 'RPM'
   rpm1: number
   rpm2: number
 }
+export type RpmMessage = _WithCamelKeys<RpmMessageRaw>
 
-export interface DeviceOpReadMessage {
+interface DeviceOpReadMessageRaw {
   readonly _msgName: 'DEVICE_OP_READ'
+  readonly _type: 'DEVICE_OP_READ'
   target_system: number
   target_component: number
   request_id: number
@@ -3144,9 +3292,11 @@ export interface DeviceOpReadMessage {
   count: number
   bank: number
 }
+export type DeviceOpReadMessage = _WithCamelKeys<DeviceOpReadMessageRaw>
 
-export interface DeviceOpReadReplyMessage {
+interface DeviceOpReadReplyMessageRaw {
   readonly _msgName: 'DEVICE_OP_READ_REPLY'
+  readonly _type: 'DEVICE_OP_READ_REPLY'
   request_id: number
   result: number
   regstart: number
@@ -3154,9 +3304,11 @@ export interface DeviceOpReadReplyMessage {
   data: Uint8Array
   bank: number
 }
+export type DeviceOpReadReplyMessage = _WithCamelKeys<DeviceOpReadReplyMessageRaw>
 
-export interface DeviceOpWriteMessage {
+interface DeviceOpWriteMessageRaw {
   readonly _msgName: 'DEVICE_OP_WRITE'
+  readonly _type: 'DEVICE_OP_WRITE'
   target_system: number
   target_component: number
   request_id: number
@@ -3169,15 +3321,19 @@ export interface DeviceOpWriteMessage {
   data: Uint8Array
   bank: number
 }
+export type DeviceOpWriteMessage = _WithCamelKeys<DeviceOpWriteMessageRaw>
 
-export interface DeviceOpWriteReplyMessage {
+interface DeviceOpWriteReplyMessageRaw {
   readonly _msgName: 'DEVICE_OP_WRITE_REPLY'
+  readonly _type: 'DEVICE_OP_WRITE_REPLY'
   request_id: number
   result: number
 }
+export type DeviceOpWriteReplyMessage = _WithCamelKeys<DeviceOpWriteReplyMessageRaw>
 
-export interface SecureCommandMessage {
+interface SecureCommandMessageRaw {
   readonly _msgName: 'SECURE_COMMAND'
+  readonly _type: 'SECURE_COMMAND'
   target_system: number
   target_component: number
   sequence: number
@@ -3186,18 +3342,22 @@ export interface SecureCommandMessage {
   sig_length: number
   data: Uint8Array
 }
+export type SecureCommandMessage = _WithCamelKeys<SecureCommandMessageRaw>
 
-export interface SecureCommandReplyMessage {
+interface SecureCommandReplyMessageRaw {
   readonly _msgName: 'SECURE_COMMAND_REPLY'
+  readonly _type: 'SECURE_COMMAND_REPLY'
   sequence: number
   operation: SecureCommandOp
   result: MavResult
   data_length: number
   data: Uint8Array
 }
+export type SecureCommandReplyMessage = _WithCamelKeys<SecureCommandReplyMessageRaw>
 
-export interface AdapTuningMessage {
+interface AdapTuningMessageRaw {
   readonly _msgName: 'ADAP_TUNING'
+  readonly _type: 'ADAP_TUNING'
   axis: PidTuningAxis
   desired: number
   achieved: number
@@ -3212,25 +3372,31 @@ export interface AdapTuningMessage {
   f_dot: number
   u: number
 }
+export type AdapTuningMessage = _WithCamelKeys<AdapTuningMessageRaw>
 
-export interface VisionPositionDeltaMessage {
+interface VisionPositionDeltaMessageRaw {
   readonly _msgName: 'VISION_POSITION_DELTA'
+  readonly _type: 'VISION_POSITION_DELTA'
   time_usec: bigint
   time_delta_usec: bigint
   angle_delta: number[]
   position_delta: number[]
   confidence: number
 }
+export type VisionPositionDeltaMessage = _WithCamelKeys<VisionPositionDeltaMessageRaw>
 
-export interface AoaSsaMessage {
+interface AoaSsaMessageRaw {
   readonly _msgName: 'AOA_SSA'
+  readonly _type: 'AOA_SSA'
   time_usec: bigint
   AOA: number
   SSA: number
 }
+export type AoaSsaMessage = _WithCamelKeys<AoaSsaMessageRaw>
 
-export interface EscTelemetry1To4Message {
+interface EscTelemetry1To4MessageRaw {
   readonly _msgName: 'ESC_TELEMETRY_1_TO_4'
+  readonly _type: 'ESC_TELEMETRY_1_TO_4'
   temperature: Uint8Array
   voltage: number[]
   current: number[]
@@ -3238,9 +3404,11 @@ export interface EscTelemetry1To4Message {
   rpm: number[]
   count: number[]
 }
+export type EscTelemetry1To4Message = _WithCamelKeys<EscTelemetry1To4MessageRaw>
 
-export interface EscTelemetry5To8Message {
+interface EscTelemetry5To8MessageRaw {
   readonly _msgName: 'ESC_TELEMETRY_5_TO_8'
+  readonly _type: 'ESC_TELEMETRY_5_TO_8'
   temperature: Uint8Array
   voltage: number[]
   current: number[]
@@ -3248,9 +3416,11 @@ export interface EscTelemetry5To8Message {
   rpm: number[]
   count: number[]
 }
+export type EscTelemetry5To8Message = _WithCamelKeys<EscTelemetry5To8MessageRaw>
 
-export interface EscTelemetry9To12Message {
+interface EscTelemetry9To12MessageRaw {
   readonly _msgName: 'ESC_TELEMETRY_9_TO_12'
+  readonly _type: 'ESC_TELEMETRY_9_TO_12'
   temperature: Uint8Array
   voltage: number[]
   current: number[]
@@ -3258,9 +3428,11 @@ export interface EscTelemetry9To12Message {
   rpm: number[]
   count: number[]
 }
+export type EscTelemetry9To12Message = _WithCamelKeys<EscTelemetry9To12MessageRaw>
 
-export interface OsdParamConfigMessage {
+interface OsdParamConfigMessageRaw {
   readonly _msgName: 'OSD_PARAM_CONFIG'
+  readonly _type: 'OSD_PARAM_CONFIG'
   target_system: number
   target_component: number
   request_id: number
@@ -3272,24 +3444,30 @@ export interface OsdParamConfigMessage {
   max_value: number
   increment: number
 }
+export type OsdParamConfigMessage = _WithCamelKeys<OsdParamConfigMessageRaw>
 
-export interface OsdParamConfigReplyMessage {
+interface OsdParamConfigReplyMessageRaw {
   readonly _msgName: 'OSD_PARAM_CONFIG_REPLY'
+  readonly _type: 'OSD_PARAM_CONFIG_REPLY'
   request_id: number
   result: OsdParamConfigError
 }
+export type OsdParamConfigReplyMessage = _WithCamelKeys<OsdParamConfigReplyMessageRaw>
 
-export interface OsdParamShowConfigMessage {
+interface OsdParamShowConfigMessageRaw {
   readonly _msgName: 'OSD_PARAM_SHOW_CONFIG'
+  readonly _type: 'OSD_PARAM_SHOW_CONFIG'
   target_system: number
   target_component: number
   request_id: number
   osd_screen: number
   osd_index: number
 }
+export type OsdParamShowConfigMessage = _WithCamelKeys<OsdParamShowConfigMessageRaw>
 
-export interface OsdParamShowConfigReplyMessage {
+interface OsdParamShowConfigReplyMessageRaw {
   readonly _msgName: 'OSD_PARAM_SHOW_CONFIG_REPLY'
+  readonly _type: 'OSD_PARAM_SHOW_CONFIG_REPLY'
   request_id: number
   result: OsdParamConfigError
   param_id: string
@@ -3298,9 +3476,11 @@ export interface OsdParamShowConfigReplyMessage {
   max_value: number
   increment: number
 }
+export type OsdParamShowConfigReplyMessage = _WithCamelKeys<OsdParamShowConfigReplyMessageRaw>
 
-export interface ObstacleDistance3dMessage {
+interface ObstacleDistance3dMessageRaw {
   readonly _msgName: 'OBSTACLE_DISTANCE_3D'
+  readonly _type: 'OBSTACLE_DISTANCE_3D'
   time_boot_ms: number
   sensor_type: MavDistanceSensor
   frame: MavFrame
@@ -3311,9 +3491,11 @@ export interface ObstacleDistance3dMessage {
   min_distance: number
   max_distance: number
 }
+export type ObstacleDistance3dMessage = _WithCamelKeys<ObstacleDistance3dMessageRaw>
 
-export interface WaterDepthMessage {
+interface WaterDepthMessageRaw {
   readonly _msgName: 'WATER_DEPTH'
+  readonly _type: 'WATER_DEPTH'
   time_boot_ms: number
   id: number
   healthy: number
@@ -3326,18 +3508,22 @@ export interface WaterDepthMessage {
   distance: number
   temperature: number
 }
+export type WaterDepthMessage = _WithCamelKeys<WaterDepthMessageRaw>
 
-export interface McuStatusMessage {
+interface McuStatusMessageRaw {
   readonly _msgName: 'MCU_STATUS'
+  readonly _type: 'MCU_STATUS'
   id: number
   MCU_temperature: number
   MCU_voltage: number
   MCU_voltage_min: number
   MCU_voltage_max: number
 }
+export type McuStatusMessage = _WithCamelKeys<McuStatusMessageRaw>
 
-export interface EscTelemetry13To16Message {
+interface EscTelemetry13To16MessageRaw {
   readonly _msgName: 'ESC_TELEMETRY_13_TO_16'
+  readonly _type: 'ESC_TELEMETRY_13_TO_16'
   temperature: Uint8Array
   voltage: number[]
   current: number[]
@@ -3345,9 +3531,11 @@ export interface EscTelemetry13To16Message {
   rpm: number[]
   count: number[]
 }
+export type EscTelemetry13To16Message = _WithCamelKeys<EscTelemetry13To16MessageRaw>
 
-export interface EscTelemetry17To20Message {
+interface EscTelemetry17To20MessageRaw {
   readonly _msgName: 'ESC_TELEMETRY_17_TO_20'
+  readonly _type: 'ESC_TELEMETRY_17_TO_20'
   temperature: Uint8Array
   voltage: number[]
   current: number[]
@@ -3355,9 +3543,11 @@ export interface EscTelemetry17To20Message {
   rpm: number[]
   count: number[]
 }
+export type EscTelemetry17To20Message = _WithCamelKeys<EscTelemetry17To20MessageRaw>
 
-export interface EscTelemetry21To24Message {
+interface EscTelemetry21To24MessageRaw {
   readonly _msgName: 'ESC_TELEMETRY_21_TO_24'
+  readonly _type: 'ESC_TELEMETRY_21_TO_24'
   temperature: Uint8Array
   voltage: number[]
   current: number[]
@@ -3365,9 +3555,11 @@ export interface EscTelemetry21To24Message {
   rpm: number[]
   count: number[]
 }
+export type EscTelemetry21To24Message = _WithCamelKeys<EscTelemetry21To24MessageRaw>
 
-export interface EscTelemetry25To28Message {
+interface EscTelemetry25To28MessageRaw {
   readonly _msgName: 'ESC_TELEMETRY_25_TO_28'
+  readonly _type: 'ESC_TELEMETRY_25_TO_28'
   temperature: Uint8Array
   voltage: number[]
   current: number[]
@@ -3375,9 +3567,11 @@ export interface EscTelemetry25To28Message {
   rpm: number[]
   count: number[]
 }
+export type EscTelemetry25To28Message = _WithCamelKeys<EscTelemetry25To28MessageRaw>
 
-export interface EscTelemetry29To32Message {
+interface EscTelemetry29To32MessageRaw {
   readonly _msgName: 'ESC_TELEMETRY_29_TO_32'
+  readonly _type: 'ESC_TELEMETRY_29_TO_32'
   temperature: Uint8Array
   voltage: number[]
   current: number[]
@@ -3385,16 +3579,20 @@ export interface EscTelemetry29To32Message {
   rpm: number[]
   count: number[]
 }
+export type EscTelemetry29To32Message = _WithCamelKeys<EscTelemetry29To32MessageRaw>
 
-export interface NamedValueStringMessage {
+interface NamedValueStringMessageRaw {
   readonly _msgName: 'NAMED_VALUE_STRING'
+  readonly _type: 'NAMED_VALUE_STRING'
   time_boot_ms: number
   name: string
   value: string
 }
+export type NamedValueStringMessage = _WithCamelKeys<NamedValueStringMessageRaw>
 
-export interface SysStatusMessage {
+interface SysStatusMessageRaw {
   readonly _msgName: 'SYS_STATUS'
+  readonly _type: 'SYS_STATUS'
   onboard_control_sensors_present: MavSysStatusSensor
   onboard_control_sensors_enabled: MavSysStatusSensor
   onboard_control_sensors_health: MavSysStatusSensor
@@ -3412,82 +3610,104 @@ export interface SysStatusMessage {
   onboard_control_sensors_enabled_extended: MavSysStatusSensorExtended
   onboard_control_sensors_health_extended: MavSysStatusSensorExtended
 }
+export type SysStatusMessage = _WithCamelKeys<SysStatusMessageRaw>
 
-export interface SystemTimeMessage {
+interface SystemTimeMessageRaw {
   readonly _msgName: 'SYSTEM_TIME'
+  readonly _type: 'SYSTEM_TIME'
   time_unix_usec: bigint
   time_boot_ms: number
 }
+export type SystemTimeMessage = _WithCamelKeys<SystemTimeMessageRaw>
 
-export interface PingMessage {
+interface PingMessageRaw {
   readonly _msgName: 'PING'
+  readonly _type: 'PING'
   time_usec: bigint
   seq: number
   target_system: number
   target_component: number
 }
+export type PingMessage = _WithCamelKeys<PingMessageRaw>
 
-export interface ChangeOperatorControlMessage {
+interface ChangeOperatorControlMessageRaw {
   readonly _msgName: 'CHANGE_OPERATOR_CONTROL'
+  readonly _type: 'CHANGE_OPERATOR_CONTROL'
   target_system: number
   control_request: number
   version: number
   passkey: string
 }
+export type ChangeOperatorControlMessage = _WithCamelKeys<ChangeOperatorControlMessageRaw>
 
-export interface ChangeOperatorControlAckMessage {
+interface ChangeOperatorControlAckMessageRaw {
   readonly _msgName: 'CHANGE_OPERATOR_CONTROL_ACK'
+  readonly _type: 'CHANGE_OPERATOR_CONTROL_ACK'
   gcs_system_id: number
   control_request: number
   ack: number
 }
+export type ChangeOperatorControlAckMessage = _WithCamelKeys<ChangeOperatorControlAckMessageRaw>
 
-export interface AuthKeyMessage {
+interface AuthKeyMessageRaw {
   readonly _msgName: 'AUTH_KEY'
+  readonly _type: 'AUTH_KEY'
   key: string
 }
+export type AuthKeyMessage = _WithCamelKeys<AuthKeyMessageRaw>
 
-export interface SetModeMessage {
+interface SetModeMessageRaw {
   readonly _msgName: 'SET_MODE'
+  readonly _type: 'SET_MODE'
   target_system: number
   base_mode: MavMode
   custom_mode: number
 }
+export type SetModeMessage = _WithCamelKeys<SetModeMessageRaw>
 
-export interface ParamRequestReadMessage {
+interface ParamRequestReadMessageRaw {
   readonly _msgName: 'PARAM_REQUEST_READ'
+  readonly _type: 'PARAM_REQUEST_READ'
   target_system: number
   target_component: number
   param_id: string
   param_index: number
 }
+export type ParamRequestReadMessage = _WithCamelKeys<ParamRequestReadMessageRaw>
 
-export interface ParamRequestListMessage {
+interface ParamRequestListMessageRaw {
   readonly _msgName: 'PARAM_REQUEST_LIST'
+  readonly _type: 'PARAM_REQUEST_LIST'
   target_system: number
   target_component: number
 }
+export type ParamRequestListMessage = _WithCamelKeys<ParamRequestListMessageRaw>
 
-export interface ParamValueMessage {
+interface ParamValueMessageRaw {
   readonly _msgName: 'PARAM_VALUE'
+  readonly _type: 'PARAM_VALUE'
   param_id: string
   param_value: number
   param_type: MavParamType
   param_count: number
   param_index: number
 }
+export type ParamValueMessage = _WithCamelKeys<ParamValueMessageRaw>
 
-export interface ParamSetMessage {
+interface ParamSetMessageRaw {
   readonly _msgName: 'PARAM_SET'
+  readonly _type: 'PARAM_SET'
   target_system: number
   target_component: number
   param_id: string
   param_value: number
   param_type: MavParamType
 }
+export type ParamSetMessage = _WithCamelKeys<ParamSetMessageRaw>
 
-export interface GpsRawIntMessage {
+interface GpsRawIntMessageRaw {
   readonly _msgName: 'GPS_RAW_INT'
+  readonly _type: 'GPS_RAW_INT'
   time_usec: bigint
   fix_type: GpsFixType
   lat: number
@@ -3505,9 +3725,11 @@ export interface GpsRawIntMessage {
   hdg_acc: number
   yaw: number
 }
+export type GpsRawIntMessage = _WithCamelKeys<GpsRawIntMessageRaw>
 
-export interface GpsStatusMessage {
+interface GpsStatusMessageRaw {
   readonly _msgName: 'GPS_STATUS'
+  readonly _type: 'GPS_STATUS'
   satellites_visible: number
   satellite_prn: Uint8Array
   satellite_used: Uint8Array
@@ -3515,9 +3737,11 @@ export interface GpsStatusMessage {
   satellite_azimuth: Uint8Array
   satellite_snr: Uint8Array
 }
+export type GpsStatusMessage = _WithCamelKeys<GpsStatusMessageRaw>
 
-export interface ScaledImuMessage {
+interface ScaledImuMessageRaw {
   readonly _msgName: 'SCALED_IMU'
+  readonly _type: 'SCALED_IMU'
   time_boot_ms: number
   xacc: number
   yacc: number
@@ -3530,9 +3754,11 @@ export interface ScaledImuMessage {
   zmag: number
   temperature: number
 }
+export type ScaledImuMessage = _WithCamelKeys<ScaledImuMessageRaw>
 
-export interface RawImuMessage {
+interface RawImuMessageRaw {
   readonly _msgName: 'RAW_IMU'
+  readonly _type: 'RAW_IMU'
   time_usec: bigint
   xacc: number
   yacc: number
@@ -3546,27 +3772,33 @@ export interface RawImuMessage {
   id: number
   temperature: number
 }
+export type RawImuMessage = _WithCamelKeys<RawImuMessageRaw>
 
-export interface RawPressureMessage {
+interface RawPressureMessageRaw {
   readonly _msgName: 'RAW_PRESSURE'
+  readonly _type: 'RAW_PRESSURE'
   time_usec: bigint
   press_abs: number
   press_diff1: number
   press_diff2: number
   temperature: number
 }
+export type RawPressureMessage = _WithCamelKeys<RawPressureMessageRaw>
 
-export interface ScaledPressureMessage {
+interface ScaledPressureMessageRaw {
   readonly _msgName: 'SCALED_PRESSURE'
+  readonly _type: 'SCALED_PRESSURE'
   time_boot_ms: number
   press_abs: number
   press_diff: number
   temperature: number
   temperature_press_diff: number
 }
+export type ScaledPressureMessage = _WithCamelKeys<ScaledPressureMessageRaw>
 
-export interface AttitudeMessage {
+interface AttitudeMessageRaw {
   readonly _msgName: 'ATTITUDE'
+  readonly _type: 'ATTITUDE'
   time_boot_ms: number
   roll: number
   pitch: number
@@ -3575,9 +3807,11 @@ export interface AttitudeMessage {
   pitchspeed: number
   yawspeed: number
 }
+export type AttitudeMessage = _WithCamelKeys<AttitudeMessageRaw>
 
-export interface AttitudeQuaternionMessage {
+interface AttitudeQuaternionMessageRaw {
   readonly _msgName: 'ATTITUDE_QUATERNION'
+  readonly _type: 'ATTITUDE_QUATERNION'
   time_boot_ms: number
   q1: number
   q2: number
@@ -3588,9 +3822,11 @@ export interface AttitudeQuaternionMessage {
   yawspeed: number
   repr_offset_q: number[]
 }
+export type AttitudeQuaternionMessage = _WithCamelKeys<AttitudeQuaternionMessageRaw>
 
-export interface LocalPositionNedMessage {
+interface LocalPositionNedMessageRaw {
   readonly _msgName: 'LOCAL_POSITION_NED'
+  readonly _type: 'LOCAL_POSITION_NED'
   time_boot_ms: number
   x: number
   y: number
@@ -3599,9 +3835,11 @@ export interface LocalPositionNedMessage {
   vy: number
   vz: number
 }
+export type LocalPositionNedMessage = _WithCamelKeys<LocalPositionNedMessageRaw>
 
-export interface RcChannelsScaledMessage {
+interface RcChannelsScaledMessageRaw {
   readonly _msgName: 'RC_CHANNELS_SCALED'
+  readonly _type: 'RC_CHANNELS_SCALED'
   time_boot_ms: number
   port: number
   chan1_scaled: number
@@ -3614,9 +3852,11 @@ export interface RcChannelsScaledMessage {
   chan8_scaled: number
   rssi: number
 }
+export type RcChannelsScaledMessage = _WithCamelKeys<RcChannelsScaledMessageRaw>
 
-export interface RcChannelsRawMessage {
+interface RcChannelsRawMessageRaw {
   readonly _msgName: 'RC_CHANNELS_RAW'
+  readonly _type: 'RC_CHANNELS_RAW'
   time_boot_ms: number
   port: number
   chan1_raw: number
@@ -3629,9 +3869,11 @@ export interface RcChannelsRawMessage {
   chan8_raw: number
   rssi: number
 }
+export type RcChannelsRawMessage = _WithCamelKeys<RcChannelsRawMessageRaw>
 
-export interface ServoOutputRawMessage {
+interface ServoOutputRawMessageRaw {
   readonly _msgName: 'SERVO_OUTPUT_RAW'
+  readonly _type: 'SERVO_OUTPUT_RAW'
   time_usec: number
   port: number
   servo1_raw: number
@@ -3651,27 +3893,33 @@ export interface ServoOutputRawMessage {
   servo15_raw: number
   servo16_raw: number
 }
+export type ServoOutputRawMessage = _WithCamelKeys<ServoOutputRawMessageRaw>
 
-export interface MissionRequestPartialListMessage {
+interface MissionRequestPartialListMessageRaw {
   readonly _msgName: 'MISSION_REQUEST_PARTIAL_LIST'
+  readonly _type: 'MISSION_REQUEST_PARTIAL_LIST'
   target_system: number
   target_component: number
   start_index: number
   end_index: number
   mission_type: MavMissionType
 }
+export type MissionRequestPartialListMessage = _WithCamelKeys<MissionRequestPartialListMessageRaw>
 
-export interface MissionWritePartialListMessage {
+interface MissionWritePartialListMessageRaw {
   readonly _msgName: 'MISSION_WRITE_PARTIAL_LIST'
+  readonly _type: 'MISSION_WRITE_PARTIAL_LIST'
   target_system: number
   target_component: number
   start_index: number
   end_index: number
   mission_type: MavMissionType
 }
+export type MissionWritePartialListMessage = _WithCamelKeys<MissionWritePartialListMessageRaw>
 
-export interface MissionItemMessage {
+interface MissionItemMessageRaw {
   readonly _msgName: 'MISSION_ITEM'
+  readonly _type: 'MISSION_ITEM'
   target_system: number
   target_component: number
   seq: number
@@ -3688,84 +3936,106 @@ export interface MissionItemMessage {
   z: number
   mission_type: MavMissionType
 }
+export type MissionItemMessage = _WithCamelKeys<MissionItemMessageRaw>
 
-export interface MissionRequestMessage {
+interface MissionRequestMessageRaw {
   readonly _msgName: 'MISSION_REQUEST'
+  readonly _type: 'MISSION_REQUEST'
   target_system: number
   target_component: number
   seq: number
   mission_type: MavMissionType
 }
+export type MissionRequestMessage = _WithCamelKeys<MissionRequestMessageRaw>
 
-export interface MissionSetCurrentMessage {
+interface MissionSetCurrentMessageRaw {
   readonly _msgName: 'MISSION_SET_CURRENT'
+  readonly _type: 'MISSION_SET_CURRENT'
   target_system: number
   target_component: number
   seq: number
 }
+export type MissionSetCurrentMessage = _WithCamelKeys<MissionSetCurrentMessageRaw>
 
-export interface MissionCurrentMessage {
+interface MissionCurrentMessageRaw {
   readonly _msgName: 'MISSION_CURRENT'
+  readonly _type: 'MISSION_CURRENT'
   seq: number
   total: number
   mission_state: MissionState
   mission_mode: number
 }
+export type MissionCurrentMessage = _WithCamelKeys<MissionCurrentMessageRaw>
 
-export interface MissionRequestListMessage {
+interface MissionRequestListMessageRaw {
   readonly _msgName: 'MISSION_REQUEST_LIST'
+  readonly _type: 'MISSION_REQUEST_LIST'
   target_system: number
   target_component: number
   mission_type: MavMissionType
 }
+export type MissionRequestListMessage = _WithCamelKeys<MissionRequestListMessageRaw>
 
-export interface MissionCountMessage {
+interface MissionCountMessageRaw {
   readonly _msgName: 'MISSION_COUNT'
+  readonly _type: 'MISSION_COUNT'
   target_system: number
   target_component: number
   count: number
   mission_type: MavMissionType
 }
+export type MissionCountMessage = _WithCamelKeys<MissionCountMessageRaw>
 
-export interface MissionClearAllMessage {
+interface MissionClearAllMessageRaw {
   readonly _msgName: 'MISSION_CLEAR_ALL'
+  readonly _type: 'MISSION_CLEAR_ALL'
   target_system: number
   target_component: number
   mission_type: MavMissionType
 }
+export type MissionClearAllMessage = _WithCamelKeys<MissionClearAllMessageRaw>
 
-export interface MissionItemReachedMessage {
+interface MissionItemReachedMessageRaw {
   readonly _msgName: 'MISSION_ITEM_REACHED'
+  readonly _type: 'MISSION_ITEM_REACHED'
   seq: number
 }
+export type MissionItemReachedMessage = _WithCamelKeys<MissionItemReachedMessageRaw>
 
-export interface MissionAckMessage {
+interface MissionAckMessageRaw {
   readonly _msgName: 'MISSION_ACK'
+  readonly _type: 'MISSION_ACK'
   target_system: number
   target_component: number
   type: MavMissionResult
   mission_type: MavMissionType
 }
+export type MissionAckMessage = _WithCamelKeys<MissionAckMessageRaw>
 
-export interface SetGpsGlobalOriginMessage {
+interface SetGpsGlobalOriginMessageRaw {
   readonly _msgName: 'SET_GPS_GLOBAL_ORIGIN'
+  readonly _type: 'SET_GPS_GLOBAL_ORIGIN'
   target_system: number
   latitude: number
   longitude: number
   altitude: number
   time_usec: bigint
 }
+export type SetGpsGlobalOriginMessage = _WithCamelKeys<SetGpsGlobalOriginMessageRaw>
 
-export interface GpsGlobalOriginMessage {
+interface GpsGlobalOriginMessageRaw {
   readonly _msgName: 'GPS_GLOBAL_ORIGIN'
+  readonly _type: 'GPS_GLOBAL_ORIGIN'
   latitude: number
   longitude: number
   altitude: number
   time_usec: bigint
 }
+export type GpsGlobalOriginMessage = _WithCamelKeys<GpsGlobalOriginMessageRaw>
 
-export interface ParamMapRcMessage {
+interface ParamMapRcMessageRaw {
   readonly _msgName: 'PARAM_MAP_RC'
+  readonly _type: 'PARAM_MAP_RC'
   target_system: number
   target_component: number
   param_id: string
@@ -3776,17 +4046,21 @@ export interface ParamMapRcMessage {
   param_value_min: number
   param_value_max: number
 }
+export type ParamMapRcMessage = _WithCamelKeys<ParamMapRcMessageRaw>
 
-export interface MissionRequestIntMessage {
+interface MissionRequestIntMessageRaw {
   readonly _msgName: 'MISSION_REQUEST_INT'
+  readonly _type: 'MISSION_REQUEST_INT'
   target_system: number
   target_component: number
   seq: number
   mission_type: MavMissionType
 }
+export type MissionRequestIntMessage = _WithCamelKeys<MissionRequestIntMessageRaw>
 
-export interface SafetySetAllowedAreaMessage {
+interface SafetySetAllowedAreaMessageRaw {
   readonly _msgName: 'SAFETY_SET_ALLOWED_AREA'
+  readonly _type: 'SAFETY_SET_ALLOWED_AREA'
   target_system: number
   target_component: number
   frame: MavFrame
@@ -3797,9 +4071,11 @@ export interface SafetySetAllowedAreaMessage {
   p2y: number
   p2z: number
 }
+export type SafetySetAllowedAreaMessage = _WithCamelKeys<SafetySetAllowedAreaMessageRaw>
 
-export interface SafetyAllowedAreaMessage {
+interface SafetyAllowedAreaMessageRaw {
   readonly _msgName: 'SAFETY_ALLOWED_AREA'
+  readonly _type: 'SAFETY_ALLOWED_AREA'
   frame: MavFrame
   p1x: number
   p1y: number
@@ -3808,9 +4084,11 @@ export interface SafetyAllowedAreaMessage {
   p2y: number
   p2z: number
 }
+export type SafetyAllowedAreaMessage = _WithCamelKeys<SafetyAllowedAreaMessageRaw>
 
-export interface AttitudeQuaternionCovMessage {
+interface AttitudeQuaternionCovMessageRaw {
   readonly _msgName: 'ATTITUDE_QUATERNION_COV'
+  readonly _type: 'ATTITUDE_QUATERNION_COV'
   time_usec: bigint
   q: number[]
   rollspeed: number
@@ -3818,9 +4096,11 @@ export interface AttitudeQuaternionCovMessage {
   yawspeed: number
   covariance: number[]
 }
+export type AttitudeQuaternionCovMessage = _WithCamelKeys<AttitudeQuaternionCovMessageRaw>
 
-export interface NavControllerOutputMessage {
+interface NavControllerOutputMessageRaw {
   readonly _msgName: 'NAV_CONTROLLER_OUTPUT'
+  readonly _type: 'NAV_CONTROLLER_OUTPUT'
   nav_roll: number
   nav_pitch: number
   nav_bearing: number
@@ -3830,9 +4110,11 @@ export interface NavControllerOutputMessage {
   aspd_error: number
   xtrack_error: number
 }
+export type NavControllerOutputMessage = _WithCamelKeys<NavControllerOutputMessageRaw>
 
-export interface GlobalPositionIntCovMessage {
+interface GlobalPositionIntCovMessageRaw {
   readonly _msgName: 'GLOBAL_POSITION_INT_COV'
+  readonly _type: 'GLOBAL_POSITION_INT_COV'
   time_usec: bigint
   estimator_type: MavEstimatorType
   lat: number
@@ -3844,9 +4126,11 @@ export interface GlobalPositionIntCovMessage {
   vz: number
   covariance: number[]
 }
+export type GlobalPositionIntCovMessage = _WithCamelKeys<GlobalPositionIntCovMessageRaw>
 
-export interface LocalPositionNedCovMessage {
+interface LocalPositionNedCovMessageRaw {
   readonly _msgName: 'LOCAL_POSITION_NED_COV'
+  readonly _type: 'LOCAL_POSITION_NED_COV'
   time_usec: bigint
   estimator_type: MavEstimatorType
   x: number
@@ -3860,9 +4144,11 @@ export interface LocalPositionNedCovMessage {
   az: number
   covariance: number[]
 }
+export type LocalPositionNedCovMessage = _WithCamelKeys<LocalPositionNedCovMessageRaw>
 
-export interface RcChannelsMessage {
+interface RcChannelsMessageRaw {
   readonly _msgName: 'RC_CHANNELS'
+  readonly _type: 'RC_CHANNELS'
   time_boot_ms: number
   chancount: number
   chan1_raw: number
@@ -3885,25 +4171,31 @@ export interface RcChannelsMessage {
   chan18_raw: number
   rssi: number
 }
+export type RcChannelsMessage = _WithCamelKeys<RcChannelsMessageRaw>
 
-export interface RequestDataStreamMessage {
+interface RequestDataStreamMessageRaw {
   readonly _msgName: 'REQUEST_DATA_STREAM'
+  readonly _type: 'REQUEST_DATA_STREAM'
   target_system: number
   target_component: number
   req_stream_id: MavDataStream
   req_message_rate: number
   start_stop: number
 }
+export type RequestDataStreamMessage = _WithCamelKeys<RequestDataStreamMessageRaw>
 
-export interface DataStreamMessage {
+interface DataStreamMessageRaw {
   readonly _msgName: 'DATA_STREAM'
+  readonly _type: 'DATA_STREAM'
   stream_id: MavDataStream
   message_rate: number
   on_off: number
 }
+export type DataStreamMessage = _WithCamelKeys<DataStreamMessageRaw>
 
-export interface ManualControlMessage {
+interface ManualControlMessageRaw {
   readonly _msgName: 'MANUAL_CONTROL'
+  readonly _type: 'MANUAL_CONTROL'
   target: number
   x: number
   y: number
@@ -3921,9 +4213,11 @@ export interface ManualControlMessage {
   aux5: number
   aux6: number
 }
+export type ManualControlMessage = _WithCamelKeys<ManualControlMessageRaw>
 
-export interface RcChannelsOverrideMessage {
+interface RcChannelsOverrideMessageRaw {
   readonly _msgName: 'RC_CHANNELS_OVERRIDE'
+  readonly _type: 'RC_CHANNELS_OVERRIDE'
   target_system: number
   target_component: number
   chan1_raw: number
@@ -3945,9 +4239,11 @@ export interface RcChannelsOverrideMessage {
   chan17_raw: number
   chan18_raw: number
 }
+export type RcChannelsOverrideMessage = _WithCamelKeys<RcChannelsOverrideMessageRaw>
 
-export interface MissionItemIntMessage {
+interface MissionItemIntMessageRaw {
   readonly _msgName: 'MISSION_ITEM_INT'
+  readonly _type: 'MISSION_ITEM_INT'
   target_system: number
   target_component: number
   seq: number
@@ -3964,9 +4260,11 @@ export interface MissionItemIntMessage {
   z: number
   mission_type: MavMissionType
 }
+export type MissionItemIntMessage = _WithCamelKeys<MissionItemIntMessageRaw>
 
-export interface VfrHudMessage {
+interface VfrHudMessageRaw {
   readonly _msgName: 'VFR_HUD'
+  readonly _type: 'VFR_HUD'
   airspeed: number
   groundspeed: number
   heading: number
@@ -3974,9 +4272,11 @@ export interface VfrHudMessage {
   alt: number
   climb: number
 }
+export type VfrHudMessage = _WithCamelKeys<VfrHudMessageRaw>
 
-export interface CommandIntMessage {
+interface CommandIntMessageRaw {
   readonly _msgName: 'COMMAND_INT'
+  readonly _type: 'COMMAND_INT'
   target_system: number
   target_component: number
   frame: MavFrame
@@ -3991,9 +4291,11 @@ export interface CommandIntMessage {
   y: number
   z: number
 }
+export type CommandIntMessage = _WithCamelKeys<CommandIntMessageRaw>
 
-export interface CommandLongMessage {
+interface CommandLongMessageRaw {
   readonly _msgName: 'COMMAND_LONG'
+  readonly _type: 'COMMAND_LONG'
   target_system: number
   target_component: number
   command: MavCmd
@@ -4006,9 +4308,11 @@ export interface CommandLongMessage {
   param6: number
   param7: number
 }
+export type CommandLongMessage = _WithCamelKeys<CommandLongMessageRaw>
 
-export interface CommandAckMessage {
+interface CommandAckMessageRaw {
   readonly _msgName: 'COMMAND_ACK'
+  readonly _type: 'COMMAND_ACK'
   command: MavCmd
   result: MavResult
   progress: number
@@ -4016,9 +4320,11 @@ export interface CommandAckMessage {
   target_system: number
   target_component: number
 }
+export type CommandAckMessage = _WithCamelKeys<CommandAckMessageRaw>
 
-export interface ManualSetpointMessage {
+interface ManualSetpointMessageRaw {
   readonly _msgName: 'MANUAL_SETPOINT'
+  readonly _type: 'MANUAL_SETPOINT'
   time_boot_ms: number
   roll: number
   pitch: number
@@ -4027,9 +4333,11 @@ export interface ManualSetpointMessage {
   mode_switch: number
   manual_override_switch: number
 }
+export type ManualSetpointMessage = _WithCamelKeys<ManualSetpointMessageRaw>
 
-export interface SetAttitudeTargetMessage {
+interface SetAttitudeTargetMessageRaw {
   readonly _msgName: 'SET_ATTITUDE_TARGET'
+  readonly _type: 'SET_ATTITUDE_TARGET'
   time_boot_ms: number
   target_system: number
   target_component: number
@@ -4040,9 +4348,11 @@ export interface SetAttitudeTargetMessage {
   body_yaw_rate: number
   thrust: number
 }
+export type SetAttitudeTargetMessage = _WithCamelKeys<SetAttitudeTargetMessageRaw>
 
-export interface AttitudeTargetMessage {
+interface AttitudeTargetMessageRaw {
   readonly _msgName: 'ATTITUDE_TARGET'
+  readonly _type: 'ATTITUDE_TARGET'
   time_boot_ms: number
   type_mask: AttitudeTargetTypemask
   q: number[]
@@ -4051,9 +4361,11 @@ export interface AttitudeTargetMessage {
   body_yaw_rate: number
   thrust: number
 }
+export type AttitudeTargetMessage = _WithCamelKeys<AttitudeTargetMessageRaw>
 
-export interface SetPositionTargetLocalNedMessage {
+interface SetPositionTargetLocalNedMessageRaw {
   readonly _msgName: 'SET_POSITION_TARGET_LOCAL_NED'
+  readonly _type: 'SET_POSITION_TARGET_LOCAL_NED'
   time_boot_ms: number
   target_system: number
   target_component: number
@@ -4071,9 +4383,11 @@ export interface SetPositionTargetLocalNedMessage {
   yaw: number
   yaw_rate: number
 }
+export type SetPositionTargetLocalNedMessage = _WithCamelKeys<SetPositionTargetLocalNedMessageRaw>
 
-export interface PositionTargetLocalNedMessage {
+interface PositionTargetLocalNedMessageRaw {
   readonly _msgName: 'POSITION_TARGET_LOCAL_NED'
+  readonly _type: 'POSITION_TARGET_LOCAL_NED'
   time_boot_ms: number
   coordinate_frame: MavFrame
   type_mask: PositionTargetTypemask
@@ -4089,9 +4403,11 @@ export interface PositionTargetLocalNedMessage {
   yaw: number
   yaw_rate: number
 }
+export type PositionTargetLocalNedMessage = _WithCamelKeys<PositionTargetLocalNedMessageRaw>
 
-export interface SetPositionTargetGlobalIntMessage {
+interface SetPositionTargetGlobalIntMessageRaw {
   readonly _msgName: 'SET_POSITION_TARGET_GLOBAL_INT'
+  readonly _type: 'SET_POSITION_TARGET_GLOBAL_INT'
   time_boot_ms: number
   target_system: number
   target_component: number
@@ -4109,9 +4425,11 @@ export interface SetPositionTargetGlobalIntMessage {
   yaw: number
   yaw_rate: number
 }
+export type SetPositionTargetGlobalIntMessage = _WithCamelKeys<SetPositionTargetGlobalIntMessageRaw>
 
-export interface PositionTargetGlobalIntMessage {
+interface PositionTargetGlobalIntMessageRaw {
   readonly _msgName: 'POSITION_TARGET_GLOBAL_INT'
+  readonly _type: 'POSITION_TARGET_GLOBAL_INT'
   time_boot_ms: number
   coordinate_frame: MavFrame
   type_mask: PositionTargetTypemask
@@ -4127,9 +4445,11 @@ export interface PositionTargetGlobalIntMessage {
   yaw: number
   yaw_rate: number
 }
+export type PositionTargetGlobalIntMessage = _WithCamelKeys<PositionTargetGlobalIntMessageRaw>
 
-export interface LocalPositionNedSystemGlobalOffsetMessage {
+interface LocalPositionNedSystemGlobalOffsetMessageRaw {
   readonly _msgName: 'LOCAL_POSITION_NED_SYSTEM_GLOBAL_OFFSET'
+  readonly _type: 'LOCAL_POSITION_NED_SYSTEM_GLOBAL_OFFSET'
   time_boot_ms: number
   x: number
   y: number
@@ -4138,9 +4458,11 @@ export interface LocalPositionNedSystemGlobalOffsetMessage {
   pitch: number
   yaw: number
 }
+export type LocalPositionNedSystemGlobalOffsetMessage = _WithCamelKeys<LocalPositionNedSystemGlobalOffsetMessageRaw>
 
-export interface HilStateMessage {
+interface HilStateMessageRaw {
   readonly _msgName: 'HIL_STATE'
+  readonly _type: 'HIL_STATE'
   time_usec: bigint
   roll: number
   pitch: number
@@ -4158,9 +4480,11 @@ export interface HilStateMessage {
   yacc: number
   zacc: number
 }
+export type HilStateMessage = _WithCamelKeys<HilStateMessageRaw>
 
-export interface HilControlsMessage {
+interface HilControlsMessageRaw {
   readonly _msgName: 'HIL_CONTROLS'
+  readonly _type: 'HIL_CONTROLS'
   time_usec: bigint
   roll_ailerons: number
   pitch_elevator: number
@@ -4173,9 +4497,11 @@ export interface HilControlsMessage {
   mode: MavMode
   nav_mode: number
 }
+export type HilControlsMessage = _WithCamelKeys<HilControlsMessageRaw>
 
-export interface HilRcInputsRawMessage {
+interface HilRcInputsRawMessageRaw {
   readonly _msgName: 'HIL_RC_INPUTS_RAW'
+  readonly _type: 'HIL_RC_INPUTS_RAW'
   time_usec: bigint
   chan1_raw: number
   chan2_raw: number
@@ -4191,17 +4517,21 @@ export interface HilRcInputsRawMessage {
   chan12_raw: number
   rssi: number
 }
+export type HilRcInputsRawMessage = _WithCamelKeys<HilRcInputsRawMessageRaw>
 
-export interface HilActuatorControlsMessage {
+interface HilActuatorControlsMessageRaw {
   readonly _msgName: 'HIL_ACTUATOR_CONTROLS'
+  readonly _type: 'HIL_ACTUATOR_CONTROLS'
   time_usec: bigint
   controls: number[]
   mode: MavModeFlag
   flags: bigint
 }
+export type HilActuatorControlsMessage = _WithCamelKeys<HilActuatorControlsMessageRaw>
 
-export interface OpticalFlowMessage {
+interface OpticalFlowMessageRaw {
   readonly _msgName: 'OPTICAL_FLOW'
+  readonly _type: 'OPTICAL_FLOW'
   time_usec: bigint
   sensor_id: number
   flow_x: number
@@ -4213,9 +4543,11 @@ export interface OpticalFlowMessage {
   flow_rate_x: number
   flow_rate_y: number
 }
+export type OpticalFlowMessage = _WithCamelKeys<OpticalFlowMessageRaw>
 
-export interface GlobalVisionPositionEstimateMessage {
+interface GlobalVisionPositionEstimateMessageRaw {
   readonly _msgName: 'GLOBAL_VISION_POSITION_ESTIMATE'
+  readonly _type: 'GLOBAL_VISION_POSITION_ESTIMATE'
   usec: bigint
   x: number
   y: number
@@ -4226,9 +4558,11 @@ export interface GlobalVisionPositionEstimateMessage {
   covariance: number[]
   reset_counter: number
 }
+export type GlobalVisionPositionEstimateMessage = _WithCamelKeys<GlobalVisionPositionEstimateMessageRaw>
 
-export interface VisionPositionEstimateMessage {
+interface VisionPositionEstimateMessageRaw {
   readonly _msgName: 'VISION_POSITION_ESTIMATE'
+  readonly _type: 'VISION_POSITION_ESTIMATE'
   usec: bigint
   x: number
   y: number
@@ -4239,9 +4573,11 @@ export interface VisionPositionEstimateMessage {
   covariance: number[]
   reset_counter: number
 }
+export type VisionPositionEstimateMessage = _WithCamelKeys<VisionPositionEstimateMessageRaw>
 
-export interface VisionSpeedEstimateMessage {
+interface VisionSpeedEstimateMessageRaw {
   readonly _msgName: 'VISION_SPEED_ESTIMATE'
+  readonly _type: 'VISION_SPEED_ESTIMATE'
   usec: bigint
   x: number
   y: number
@@ -4249,9 +4585,11 @@ export interface VisionSpeedEstimateMessage {
   covariance: number[]
   reset_counter: number
 }
+export type VisionSpeedEstimateMessage = _WithCamelKeys<VisionSpeedEstimateMessageRaw>
 
-export interface ViconPositionEstimateMessage {
+interface ViconPositionEstimateMessageRaw {
   readonly _msgName: 'VICON_POSITION_ESTIMATE'
+  readonly _type: 'VICON_POSITION_ESTIMATE'
   usec: bigint
   x: number
   y: number
@@ -4261,9 +4599,11 @@ export interface ViconPositionEstimateMessage {
   yaw: number
   covariance: number[]
 }
+export type ViconPositionEstimateMessage = _WithCamelKeys<ViconPositionEstimateMessageRaw>
 
-export interface HighresImuMessage {
+interface HighresImuMessageRaw {
   readonly _msgName: 'HIGHRES_IMU'
+  readonly _type: 'HIGHRES_IMU'
   time_usec: bigint
   xacc: number
   yacc: number
@@ -4281,9 +4621,11 @@ export interface HighresImuMessage {
   fields_updated: HighresImuUpdatedFlags
   id: number
 }
+export type HighresImuMessage = _WithCamelKeys<HighresImuMessageRaw>
 
-export interface OpticalFlowRadMessage {
+interface OpticalFlowRadMessageRaw {
   readonly _msgName: 'OPTICAL_FLOW_RAD'
+  readonly _type: 'OPTICAL_FLOW_RAD'
   time_usec: bigint
   sensor_id: number
   integration_time_us: number
@@ -4297,9 +4639,11 @@ export interface OpticalFlowRadMessage {
   time_delta_distance_us: number
   distance: number
 }
+export type OpticalFlowRadMessage = _WithCamelKeys<OpticalFlowRadMessageRaw>
 
-export interface HilSensorMessage {
+interface HilSensorMessageRaw {
   readonly _msgName: 'HIL_SENSOR'
+  readonly _type: 'HIL_SENSOR'
   time_usec: bigint
   xacc: number
   yacc: number
@@ -4317,9 +4661,11 @@ export interface HilSensorMessage {
   fields_updated: HilSensorUpdatedFlags
   id: number
 }
+export type HilSensorMessage = _WithCamelKeys<HilSensorMessageRaw>
 
-export interface SimStateMessage {
+interface SimStateMessageRaw {
   readonly _msgName: 'SIM_STATE'
+  readonly _type: 'SIM_STATE'
   q1: number
   q2: number
   q3: number
@@ -4344,9 +4690,11 @@ export interface SimStateMessage {
   lat_int: number
   lon_int: number
 }
+export type SimStateMessage = _WithCamelKeys<SimStateMessageRaw>
 
-export interface RadioStatusMessage {
+interface RadioStatusMessageRaw {
   readonly _msgName: 'RADIO_STATUS'
+  readonly _type: 'RADIO_STATUS'
   rssi: number
   remrssi: number
   txbuf: number
@@ -4355,29 +4703,37 @@ export interface RadioStatusMessage {
   rxerrors: number
   fixed: number
 }
+export type RadioStatusMessage = _WithCamelKeys<RadioStatusMessageRaw>
 
-export interface FileTransferProtocolMessage {
+interface FileTransferProtocolMessageRaw {
   readonly _msgName: 'FILE_TRANSFER_PROTOCOL'
+  readonly _type: 'FILE_TRANSFER_PROTOCOL'
   target_network: number
   target_system: number
   target_component: number
   payload: Uint8Array
 }
+export type FileTransferProtocolMessage = _WithCamelKeys<FileTransferProtocolMessageRaw>
 
-export interface TimesyncMessage {
+interface TimesyncMessageRaw {
   readonly _msgName: 'TIMESYNC'
+  readonly _type: 'TIMESYNC'
   tc1: bigint
   ts1: bigint
 }
+export type TimesyncMessage = _WithCamelKeys<TimesyncMessageRaw>
 
-export interface CameraTriggerMessage {
+interface CameraTriggerMessageRaw {
   readonly _msgName: 'CAMERA_TRIGGER'
+  readonly _type: 'CAMERA_TRIGGER'
   time_usec: bigint
   seq: number
 }
+export type CameraTriggerMessage = _WithCamelKeys<CameraTriggerMessageRaw>
 
-export interface HilGpsMessage {
+interface HilGpsMessageRaw {
   readonly _msgName: 'HIL_GPS'
+  readonly _type: 'HIL_GPS'
   time_usec: bigint
   fix_type: number
   lat: number
@@ -4394,9 +4750,11 @@ export interface HilGpsMessage {
   id: number
   yaw: number
 }
+export type HilGpsMessage = _WithCamelKeys<HilGpsMessageRaw>
 
-export interface HilOpticalFlowMessage {
+interface HilOpticalFlowMessageRaw {
   readonly _msgName: 'HIL_OPTICAL_FLOW'
+  readonly _type: 'HIL_OPTICAL_FLOW'
   time_usec: bigint
   sensor_id: number
   integration_time_us: number
@@ -4410,9 +4768,11 @@ export interface HilOpticalFlowMessage {
   time_delta_distance_us: number
   distance: number
 }
+export type HilOpticalFlowMessage = _WithCamelKeys<HilOpticalFlowMessageRaw>
 
-export interface HilStateQuaternionMessage {
+interface HilStateQuaternionMessageRaw {
   readonly _msgName: 'HIL_STATE_QUATERNION'
+  readonly _type: 'HIL_STATE_QUATERNION'
   time_usec: bigint
   attitude_quaternion: number[]
   rollspeed: number
@@ -4430,9 +4790,11 @@ export interface HilStateQuaternionMessage {
   yacc: number
   zacc: number
 }
+export type HilStateQuaternionMessage = _WithCamelKeys<HilStateQuaternionMessageRaw>
 
-export interface ScaledImu2Message {
+interface ScaledImu2MessageRaw {
   readonly _msgName: 'SCALED_IMU2'
+  readonly _type: 'SCALED_IMU2'
   time_boot_ms: number
   xacc: number
   yacc: number
@@ -4445,63 +4807,79 @@ export interface ScaledImu2Message {
   zmag: number
   temperature: number
 }
+export type ScaledImu2Message = _WithCamelKeys<ScaledImu2MessageRaw>
 
-export interface LogRequestListMessage {
+interface LogRequestListMessageRaw {
   readonly _msgName: 'LOG_REQUEST_LIST'
+  readonly _type: 'LOG_REQUEST_LIST'
   target_system: number
   target_component: number
   start: number
   end: number
 }
+export type LogRequestListMessage = _WithCamelKeys<LogRequestListMessageRaw>
 
-export interface LogEntryMessage {
+interface LogEntryMessageRaw {
   readonly _msgName: 'LOG_ENTRY'
+  readonly _type: 'LOG_ENTRY'
   id: number
   num_logs: number
   last_log_num: number
   time_utc: number
   size: number
 }
+export type LogEntryMessage = _WithCamelKeys<LogEntryMessageRaw>
 
-export interface LogRequestDataMessage {
+interface LogRequestDataMessageRaw {
   readonly _msgName: 'LOG_REQUEST_DATA'
+  readonly _type: 'LOG_REQUEST_DATA'
   target_system: number
   target_component: number
   id: number
   ofs: number
   count: number
 }
+export type LogRequestDataMessage = _WithCamelKeys<LogRequestDataMessageRaw>
 
-export interface LogDataMessage {
+interface LogDataMessageRaw {
   readonly _msgName: 'LOG_DATA'
+  readonly _type: 'LOG_DATA'
   id: number
   ofs: number
   count: number
   data: Uint8Array
 }
+export type LogDataMessage = _WithCamelKeys<LogDataMessageRaw>
 
-export interface LogEraseMessage {
+interface LogEraseMessageRaw {
   readonly _msgName: 'LOG_ERASE'
+  readonly _type: 'LOG_ERASE'
   target_system: number
   target_component: number
 }
+export type LogEraseMessage = _WithCamelKeys<LogEraseMessageRaw>
 
-export interface LogRequestEndMessage {
+interface LogRequestEndMessageRaw {
   readonly _msgName: 'LOG_REQUEST_END'
+  readonly _type: 'LOG_REQUEST_END'
   target_system: number
   target_component: number
 }
+export type LogRequestEndMessage = _WithCamelKeys<LogRequestEndMessageRaw>
 
-export interface GpsInjectDataMessage {
+interface GpsInjectDataMessageRaw {
   readonly _msgName: 'GPS_INJECT_DATA'
+  readonly _type: 'GPS_INJECT_DATA'
   target_system: number
   target_component: number
   len: number
   data: Uint8Array
 }
+export type GpsInjectDataMessage = _WithCamelKeys<GpsInjectDataMessageRaw>
 
-export interface Gps2RawMessage {
+interface Gps2RawMessageRaw {
   readonly _msgName: 'GPS2_RAW'
+  readonly _type: 'GPS2_RAW'
   time_usec: bigint
   fix_type: GpsFixType
   lat: number
@@ -4521,16 +4899,20 @@ export interface Gps2RawMessage {
   vel_acc: number
   hdg_acc: number
 }
+export type Gps2RawMessage = _WithCamelKeys<Gps2RawMessageRaw>
 
-export interface PowerStatusMessage {
+interface PowerStatusMessageRaw {
   readonly _msgName: 'POWER_STATUS'
+  readonly _type: 'POWER_STATUS'
   Vcc: number
   Vservo: number
   flags: MavPowerStatus
 }
+export type PowerStatusMessage = _WithCamelKeys<PowerStatusMessageRaw>
 
-export interface SerialControlMessage {
+interface SerialControlMessageRaw {
   readonly _msgName: 'SERIAL_CONTROL'
+  readonly _type: 'SERIAL_CONTROL'
   device: SerialControlDev
   flags: SerialControlFlag
   timeout: number
@@ -4538,9 +4920,11 @@ export interface SerialControlMessage {
   count: number
   data: Uint8Array
 }
+export type SerialControlMessage = _WithCamelKeys<SerialControlMessageRaw>
 
-export interface GpsRtkMessage {
+interface GpsRtkMessageRaw {
   readonly _msgName: 'GPS_RTK'
+  readonly _type: 'GPS_RTK'
   time_last_baseline_ms: number
   rtk_receiver_id: number
   wn: number
@@ -4555,9 +4939,11 @@ export interface GpsRtkMessage {
   accuracy: number
   iar_num_hypotheses: number
 }
+export type GpsRtkMessage = _WithCamelKeys<GpsRtkMessageRaw>
 
-export interface Gps2RtkMessage {
+interface Gps2RtkMessageRaw {
   readonly _msgName: 'GPS2_RTK'
+  readonly _type: 'GPS2_RTK'
   time_last_baseline_ms: number
   rtk_receiver_id: number
   wn: number
@@ -4572,9 +4958,11 @@ export interface Gps2RtkMessage {
   accuracy: number
   iar_num_hypotheses: number
 }
+export type Gps2RtkMessage = _WithCamelKeys<Gps2RtkMessageRaw>
 
-export interface ScaledImu3Message {
+interface ScaledImu3MessageRaw {
   readonly _msgName: 'SCALED_IMU3'
+  readonly _type: 'SCALED_IMU3'
   time_boot_ms: number
   xacc: number
   yacc: number
@@ -4587,9 +4975,11 @@ export interface ScaledImu3Message {
   zmag: number
   temperature: number
 }
+export type ScaledImu3Message = _WithCamelKeys<ScaledImu3MessageRaw>
 
-export interface DataTransmissionHandshakeMessage {
+interface DataTransmissionHandshakeMessageRaw {
   readonly _msgName: 'DATA_TRANSMISSION_HANDSHAKE'
+  readonly _type: 'DATA_TRANSMISSION_HANDSHAKE'
   type: MavlinkDataStreamType
   size: number
   width: number
@@ -4598,15 +4988,19 @@ export interface DataTransmissionHandshakeMessage {
   payload: number
   jpg_quality: number
 }
+export type DataTransmissionHandshakeMessage = _WithCamelKeys<DataTransmissionHandshakeMessageRaw>
 
-export interface EncapsulatedDataMessage {
+interface EncapsulatedDataMessageRaw {
   readonly _msgName: 'ENCAPSULATED_DATA'
+  readonly _type: 'ENCAPSULATED_DATA'
   seqnr: number
   data: Uint8Array
 }
+export type EncapsulatedDataMessage = _WithCamelKeys<EncapsulatedDataMessageRaw>
 
-export interface DistanceSensorMessage {
+interface DistanceSensorMessageRaw {
   readonly _msgName: 'DISTANCE_SENSOR'
+  readonly _type: 'DISTANCE_SENSOR'
   time_boot_ms: number
   min_distance: number
   max_distance: number
@@ -4620,32 +5014,40 @@ export interface DistanceSensorMessage {
   quaternion: number[]
   signal_quality: number
 }
+export type DistanceSensorMessage = _WithCamelKeys<DistanceSensorMessageRaw>
 
-export interface TerrainRequestMessage {
+interface TerrainRequestMessageRaw {
   readonly _msgName: 'TERRAIN_REQUEST'
+  readonly _type: 'TERRAIN_REQUEST'
   lat: number
   lon: number
   grid_spacing: number
   mask: bigint
 }
+export type TerrainRequestMessage = _WithCamelKeys<TerrainRequestMessageRaw>
 
-export interface TerrainDataMessage {
+interface TerrainDataMessageRaw {
   readonly _msgName: 'TERRAIN_DATA'
+  readonly _type: 'TERRAIN_DATA'
   lat: number
   lon: number
   grid_spacing: number
   gridbit: number
   data: number[]
 }
+export type TerrainDataMessage = _WithCamelKeys<TerrainDataMessageRaw>
 
-export interface TerrainCheckMessage {
+interface TerrainCheckMessageRaw {
   readonly _msgName: 'TERRAIN_CHECK'
+  readonly _type: 'TERRAIN_CHECK'
   lat: number
   lon: number
 }
+export type TerrainCheckMessage = _WithCamelKeys<TerrainCheckMessageRaw>
 
-export interface TerrainReportMessage {
+interface TerrainReportMessageRaw {
   readonly _msgName: 'TERRAIN_REPORT'
+  readonly _type: 'TERRAIN_REPORT'
   lat: number
   lon: number
   spacing: number
@@ -4654,18 +5056,22 @@ export interface TerrainReportMessage {
   pending: number
   loaded: number
 }
+export type TerrainReportMessage = _WithCamelKeys<TerrainReportMessageRaw>
 
-export interface ScaledPressure2Message {
+interface ScaledPressure2MessageRaw {
   readonly _msgName: 'SCALED_PRESSURE2'
+  readonly _type: 'SCALED_PRESSURE2'
   time_boot_ms: number
   press_abs: number
   press_diff: number
   temperature: number
   temperature_press_diff: number
 }
+export type ScaledPressure2Message = _WithCamelKeys<ScaledPressure2MessageRaw>
 
-export interface AttPosMocapMessage {
+interface AttPosMocapMessageRaw {
   readonly _msgName: 'ATT_POS_MOCAP'
+  readonly _type: 'ATT_POS_MOCAP'
   time_usec: bigint
   q: number[]
   x: number
@@ -4673,25 +5079,31 @@ export interface AttPosMocapMessage {
   z: number
   covariance: number[]
 }
+export type AttPosMocapMessage = _WithCamelKeys<AttPosMocapMessageRaw>
 
-export interface SetActuatorControlTargetMessage {
+interface SetActuatorControlTargetMessageRaw {
   readonly _msgName: 'SET_ACTUATOR_CONTROL_TARGET'
+  readonly _type: 'SET_ACTUATOR_CONTROL_TARGET'
   time_usec: bigint
   group_mlx: number
   target_system: number
   target_component: number
   controls: number[]
 }
+export type SetActuatorControlTargetMessage = _WithCamelKeys<SetActuatorControlTargetMessageRaw>
 
-export interface ActuatorControlTargetMessage {
+interface ActuatorControlTargetMessageRaw {
   readonly _msgName: 'ACTUATOR_CONTROL_TARGET'
+  readonly _type: 'ACTUATOR_CONTROL_TARGET'
   time_usec: bigint
   group_mlx: number
   controls: number[]
 }
+export type ActuatorControlTargetMessage = _WithCamelKeys<ActuatorControlTargetMessageRaw>
 
-export interface AltitudeMessage {
+interface AltitudeMessageRaw {
   readonly _msgName: 'ALTITUDE'
+  readonly _type: 'ALTITUDE'
   time_usec: bigint
   altitude_monotonic: number
   altitude_amsl: number
@@ -4700,27 +5112,33 @@ export interface AltitudeMessage {
   altitude_terrain: number
   bottom_clearance: number
 }
+export type AltitudeMessage = _WithCamelKeys<AltitudeMessageRaw>
 
-export interface ResourceRequestMessage {
+interface ResourceRequestMessageRaw {
   readonly _msgName: 'RESOURCE_REQUEST'
+  readonly _type: 'RESOURCE_REQUEST'
   request_id: number
   uri_type: number
   uri: Uint8Array
   transfer_type: number
   storage: Uint8Array
 }
+export type ResourceRequestMessage = _WithCamelKeys<ResourceRequestMessageRaw>
 
-export interface ScaledPressure3Message {
+interface ScaledPressure3MessageRaw {
   readonly _msgName: 'SCALED_PRESSURE3'
+  readonly _type: 'SCALED_PRESSURE3'
   time_boot_ms: number
   press_abs: number
   press_diff: number
   temperature: number
   temperature_press_diff: number
 }
+export type ScaledPressure3Message = _WithCamelKeys<ScaledPressure3MessageRaw>
 
-export interface FollowTargetMessage {
+interface FollowTargetMessageRaw {
   readonly _msgName: 'FOLLOW_TARGET'
+  readonly _type: 'FOLLOW_TARGET'
   timestamp: bigint
   est_capabilities: number
   lat: number
@@ -4733,9 +5151,11 @@ export interface FollowTargetMessage {
   position_cov: number[]
   custom_state: bigint
 }
+export type FollowTargetMessage = _WithCamelKeys<FollowTargetMessageRaw>
 
-export interface ControlSystemStateMessage {
+interface ControlSystemStateMessageRaw {
   readonly _msgName: 'CONTROL_SYSTEM_STATE'
+  readonly _type: 'CONTROL_SYSTEM_STATE'
   time_usec: bigint
   x_acc: number
   y_acc: number
@@ -4754,9 +5174,11 @@ export interface ControlSystemStateMessage {
   pitch_rate: number
   yaw_rate: number
 }
+export type ControlSystemStateMessage = _WithCamelKeys<ControlSystemStateMessageRaw>
 
-export interface BatteryStatusMessage {
+interface BatteryStatusMessageRaw {
   readonly _msgName: 'BATTERY_STATUS'
+  readonly _type: 'BATTERY_STATUS'
   id: number
   battery_function: MavBatteryFunction
   type: MavBatteryType
@@ -4772,9 +5194,11 @@ export interface BatteryStatusMessage {
   mode: MavBatteryMode
   fault_bitmask: MavBatteryFault
 }
+export type BatteryStatusMessage = _WithCamelKeys<BatteryStatusMessageRaw>
 
-export interface LandingTargetMessage {
+interface LandingTargetMessageRaw {
   readonly _msgName: 'LANDING_TARGET'
+  readonly _type: 'LANDING_TARGET'
   time_usec: bigint
   target_num: number
   frame: MavFrame
@@ -4790,18 +5214,22 @@ export interface LandingTargetMessage {
   type: LandingTargetType
   position_valid: MavBool
 }
+export type LandingTargetMessage = _WithCamelKeys<LandingTargetMessageRaw>
 
-export interface FenceStatusMessage {
+interface FenceStatusMessageRaw {
   readonly _msgName: 'FENCE_STATUS'
+  readonly _type: 'FENCE_STATUS'
   breach_status: number
   breach_count: number
   breach_type: FenceBreach
   breach_time: number
   breach_mitigation: FenceMitigate
 }
+export type FenceStatusMessage = _WithCamelKeys<FenceStatusMessageRaw>
 
-export interface MagCalReportMessage {
+interface MagCalReportMessageRaw {
   readonly _msgName: 'MAG_CAL_REPORT'
+  readonly _type: 'MAG_CAL_REPORT'
   compass_id: number
   cal_mask: number
   cal_status: MagCalStatus
@@ -4821,9 +5249,11 @@ export interface MagCalReportMessage {
   new_orientation: MavSensorOrientation
   scale_factor: number
 }
+export type MagCalReportMessage = _WithCamelKeys<MagCalReportMessageRaw>
 
-export interface EfiStatusMessage {
+interface EfiStatusMessageRaw {
   readonly _msgName: 'EFI_STATUS'
+  readonly _type: 'EFI_STATUS'
   health: number
   ecu_index: number
   rpm: number
@@ -4844,9 +5274,11 @@ export interface EfiStatusMessage {
   ignition_voltage: number
   fuel_pressure: number
 }
+export type EfiStatusMessage = _WithCamelKeys<EfiStatusMessageRaw>
 
-export interface EstimatorStatusMessage {
+interface EstimatorStatusMessageRaw {
   readonly _msgName: 'ESTIMATOR_STATUS'
+  readonly _type: 'ESTIMATOR_STATUS'
   time_usec: bigint
   flags: EstimatorStatusFlags
   vel_ratio: number
@@ -4858,9 +5290,11 @@ export interface EstimatorStatusMessage {
   pos_horiz_accuracy: number
   pos_vert_accuracy: number
 }
+export type EstimatorStatusMessage = _WithCamelKeys<EstimatorStatusMessageRaw>
 
-export interface WindCovMessage {
+interface WindCovMessageRaw {
   readonly _msgName: 'WIND_COV'
+  readonly _type: 'WIND_COV'
   time_usec: bigint
   wind_x: number
   wind_y: number
@@ -4871,9 +5305,11 @@ export interface WindCovMessage {
   horiz_accuracy: number
   vert_accuracy: number
 }
+export type WindCovMessage = _WithCamelKeys<WindCovMessageRaw>
 
-export interface GpsInputMessage {
+interface GpsInputMessageRaw {
   readonly _msgName: 'GPS_INPUT'
+  readonly _type: 'GPS_INPUT'
   time_usec: bigint
   gps_id: number
   ignore_flags: GpsInputIgnoreFlags
@@ -4894,16 +5330,20 @@ export interface GpsInputMessage {
   satellites_visible: number
   yaw: number
 }
+export type GpsInputMessage = _WithCamelKeys<GpsInputMessageRaw>
 
-export interface GpsRtcmDataMessage {
+interface GpsRtcmDataMessageRaw {
   readonly _msgName: 'GPS_RTCM_DATA'
+  readonly _type: 'GPS_RTCM_DATA'
   flags: number
   len: number
   data: Uint8Array
 }
+export type GpsRtcmDataMessage = _WithCamelKeys<GpsRtcmDataMessageRaw>
 
-export interface HighLatencyMessage {
+interface HighLatencyMessageRaw {
   readonly _msgName: 'HIGH_LATENCY'
+  readonly _type: 'HIGH_LATENCY'
   base_mode: MavModeFlag
   custom_mode: number
   landed_state: MavLandedState
@@ -4929,9 +5369,11 @@ export interface HighLatencyMessage {
   wp_num: number
   wp_distance: number
 }
+export type HighLatencyMessage = _WithCamelKeys<HighLatencyMessageRaw>
 
-export interface HighLatency2Message {
+interface HighLatency2MessageRaw {
   readonly _msgName: 'HIGH_LATENCY2'
+  readonly _type: 'HIGH_LATENCY2'
   timestamp: number
   type: MavType
   autopilot: MavAutopilot
@@ -4960,9 +5402,11 @@ export interface HighLatency2Message {
   custom1: number
   custom2: number
 }
+export type HighLatency2Message = _WithCamelKeys<HighLatency2MessageRaw>
 
-export interface VibrationMessage {
+interface VibrationMessageRaw {
   readonly _msgName: 'VIBRATION'
+  readonly _type: 'VIBRATION'
   time_usec: bigint
   vibration_x: number
   vibration_y: number
@@ -4971,9 +5415,11 @@ export interface VibrationMessage {
   clipping_1: number
   clipping_2: number
 }
+export type VibrationMessage = _WithCamelKeys<VibrationMessageRaw>
 
-export interface HomePositionMessage {
+interface HomePositionMessageRaw {
   readonly _msgName: 'HOME_POSITION'
+  readonly _type: 'HOME_POSITION'
   latitude: number
   longitude: number
   altitude: number
@@ -4986,9 +5432,11 @@ export interface HomePositionMessage {
   approach_z: number
   time_usec: bigint
 }
+export type HomePositionMessage = _WithCamelKeys<HomePositionMessageRaw>
 
-export interface SetHomePositionMessage {
+interface SetHomePositionMessageRaw {
   readonly _msgName: 'SET_HOME_POSITION'
+  readonly _type: 'SET_HOME_POSITION'
   target_system: number
   latitude: number
   longitude: number
@@ -5002,21 +5450,27 @@ export interface SetHomePositionMessage {
   approach_z: number
   time_usec: bigint
 }
+export type SetHomePositionMessage = _WithCamelKeys<SetHomePositionMessageRaw>
 
-export interface MessageIntervalMessage {
+interface MessageIntervalMessageRaw {
   readonly _msgName: 'MESSAGE_INTERVAL'
+  readonly _type: 'MESSAGE_INTERVAL'
   message_id: number
   interval_us: number
 }
+export type MessageIntervalMessage = _WithCamelKeys<MessageIntervalMessageRaw>
 
-export interface ExtendedSysStateMessage {
+interface ExtendedSysStateMessageRaw {
   readonly _msgName: 'EXTENDED_SYS_STATE'
+  readonly _type: 'EXTENDED_SYS_STATE'
   vtol_state: MavVtolState
   landed_state: MavLandedState
 }
+export type ExtendedSysStateMessage = _WithCamelKeys<ExtendedSysStateMessageRaw>
 
-export interface AdsbVehicleMessage {
+interface AdsbVehicleMessageRaw {
   readonly _msgName: 'ADSB_VEHICLE'
+  readonly _type: 'ADSB_VEHICLE'
   ICAO_address: number
   lat: number
   lon: number
@@ -5031,9 +5485,11 @@ export interface AdsbVehicleMessage {
   flags: AdsbFlags
   squawk: number
 }
+export type AdsbVehicleMessage = _WithCamelKeys<AdsbVehicleMessageRaw>
 
-export interface CollisionMessage {
+interface CollisionMessageRaw {
   readonly _msgName: 'COLLISION'
+  readonly _type: 'COLLISION'
   src: MavCollisionSrc
   id: number
   action: MavCollisionAction
@@ -5042,87 +5498,109 @@ export interface CollisionMessage {
   altitude_minimum_delta: number
   horizontal_minimum_delta: number
 }
+export type CollisionMessage = _WithCamelKeys<CollisionMessageRaw>
 
-export interface V2ExtensionMessage {
+interface V2ExtensionMessageRaw {
   readonly _msgName: 'V2_EXTENSION'
+  readonly _type: 'V2_EXTENSION'
   target_network: number
   target_system: number
   target_component: number
   message_type: number
   payload: Uint8Array
 }
+export type V2ExtensionMessage = _WithCamelKeys<V2ExtensionMessageRaw>
 
-export interface MemoryVectMessage {
+interface MemoryVectMessageRaw {
   readonly _msgName: 'MEMORY_VECT'
+  readonly _type: 'MEMORY_VECT'
   address: number
   ver: number
   type: number
   value: Uint8Array
 }
+export type MemoryVectMessage = _WithCamelKeys<MemoryVectMessageRaw>
 
-export interface DebugVectMessage {
+interface DebugVectMessageRaw {
   readonly _msgName: 'DEBUG_VECT'
+  readonly _type: 'DEBUG_VECT'
   name: string
   time_usec: bigint
   x: number
   y: number
   z: number
 }
+export type DebugVectMessage = _WithCamelKeys<DebugVectMessageRaw>
 
-export interface NamedValueFloatMessage {
+interface NamedValueFloatMessageRaw {
   readonly _msgName: 'NAMED_VALUE_FLOAT'
+  readonly _type: 'NAMED_VALUE_FLOAT'
   time_boot_ms: number
   name: string
   value: number
 }
+export type NamedValueFloatMessage = _WithCamelKeys<NamedValueFloatMessageRaw>
 
-export interface NamedValueIntMessage {
+interface NamedValueIntMessageRaw {
   readonly _msgName: 'NAMED_VALUE_INT'
+  readonly _type: 'NAMED_VALUE_INT'
   time_boot_ms: number
   name: string
   value: number
 }
+export type NamedValueIntMessage = _WithCamelKeys<NamedValueIntMessageRaw>
 
-export interface StatustextMessage {
+interface StatustextMessageRaw {
   readonly _msgName: 'STATUSTEXT'
+  readonly _type: 'STATUSTEXT'
   severity: MavSeverity
   text: string
   id: number
   chunk_seq: number
 }
+export type StatustextMessage = _WithCamelKeys<StatustextMessageRaw>
 
-export interface DebugMessage {
+interface DebugMessageRaw {
   readonly _msgName: 'DEBUG'
+  readonly _type: 'DEBUG'
   time_boot_ms: number
   ind: number
   value: number
 }
+export type DebugMessage = _WithCamelKeys<DebugMessageRaw>
 
-export interface SetupSigningMessage {
+interface SetupSigningMessageRaw {
   readonly _msgName: 'SETUP_SIGNING'
+  readonly _type: 'SETUP_SIGNING'
   target_system: number
   target_component: number
   secret_key: Uint8Array
   initial_timestamp: bigint
 }
+export type SetupSigningMessage = _WithCamelKeys<SetupSigningMessageRaw>
 
-export interface ButtonChangeMessage {
+interface ButtonChangeMessageRaw {
   readonly _msgName: 'BUTTON_CHANGE'
+  readonly _type: 'BUTTON_CHANGE'
   time_boot_ms: number
   last_change_ms: number
   state: number
 }
+export type ButtonChangeMessage = _WithCamelKeys<ButtonChangeMessageRaw>
 
-export interface PlayTuneMessage {
+interface PlayTuneMessageRaw {
   readonly _msgName: 'PLAY_TUNE'
+  readonly _type: 'PLAY_TUNE'
   target_system: number
   target_component: number
   tune: string
   tune2: string
 }
+export type PlayTuneMessage = _WithCamelKeys<PlayTuneMessageRaw>
 
-export interface CameraInformationMessage {
+interface CameraInformationMessageRaw {
   readonly _msgName: 'CAMERA_INFORMATION'
+  readonly _type: 'CAMERA_INFORMATION'
   time_boot_ms: number
   vendor_name: Uint8Array
   model_name: Uint8Array
@@ -5138,17 +5616,21 @@ export interface CameraInformationMessage {
   cam_definition_uri: string
   gimbal_device_id: number
 }
+export type CameraInformationMessage = _WithCamelKeys<CameraInformationMessageRaw>
 
-export interface CameraSettingsMessage {
+interface CameraSettingsMessageRaw {
   readonly _msgName: 'CAMERA_SETTINGS'
+  readonly _type: 'CAMERA_SETTINGS'
   time_boot_ms: number
   mode_id: CameraMode
   zoomLevel: number
   focusLevel: number
 }
+export type CameraSettingsMessage = _WithCamelKeys<CameraSettingsMessageRaw>
 
-export interface StorageInformationMessage {
+interface StorageInformationMessageRaw {
   readonly _msgName: 'STORAGE_INFORMATION'
+  readonly _type: 'STORAGE_INFORMATION'
   time_boot_ms: number
   storage_id: number
   storage_count: number
@@ -5161,9 +5643,11 @@ export interface StorageInformationMessage {
   type: StorageType
   name: string
 }
+export type StorageInformationMessage = _WithCamelKeys<StorageInformationMessageRaw>
 
-export interface CameraCaptureStatusMessage {
+interface CameraCaptureStatusMessageRaw {
   readonly _msgName: 'CAMERA_CAPTURE_STATUS'
+  readonly _type: 'CAMERA_CAPTURE_STATUS'
   time_boot_ms: number
   image_status: number
   video_status: number
@@ -5172,9 +5656,11 @@ export interface CameraCaptureStatusMessage {
   available_capacity: number
   image_count: number
 }
+export type CameraCaptureStatusMessage = _WithCamelKeys<CameraCaptureStatusMessageRaw>
 
-export interface CameraImageCapturedMessage {
+interface CameraImageCapturedMessageRaw {
   readonly _msgName: 'CAMERA_IMAGE_CAPTURED'
+  readonly _type: 'CAMERA_IMAGE_CAPTURED'
   time_boot_ms: number
   time_utc: bigint
   camera_id: number
@@ -5187,27 +5673,33 @@ export interface CameraImageCapturedMessage {
   capture_result: MavBool
   file_url: string
 }
+export type CameraImageCapturedMessage = _WithCamelKeys<CameraImageCapturedMessageRaw>
 
-export interface FlightInformationMessage {
+interface FlightInformationMessageRaw {
   readonly _msgName: 'FLIGHT_INFORMATION'
+  readonly _type: 'FLIGHT_INFORMATION'
   time_boot_ms: number
   arming_time_utc: bigint
   takeoff_time_utc: bigint
   flight_uuid: bigint
   landing_time: number
 }
+export type FlightInformationMessage = _WithCamelKeys<FlightInformationMessageRaw>
 
-export interface MountOrientationMessage {
+interface MountOrientationMessageRaw {
   readonly _msgName: 'MOUNT_ORIENTATION'
+  readonly _type: 'MOUNT_ORIENTATION'
   time_boot_ms: number
   roll: number
   pitch: number
   yaw: number
   yaw_absolute: number
 }
+export type MountOrientationMessage = _WithCamelKeys<MountOrientationMessageRaw>
 
-export interface LoggingDataMessage {
+interface LoggingDataMessageRaw {
   readonly _msgName: 'LOGGING_DATA'
+  readonly _type: 'LOGGING_DATA'
   target_system: number
   target_component: number
   sequence: number
@@ -5215,9 +5707,11 @@ export interface LoggingDataMessage {
   first_message_offset: number
   data: Uint8Array
 }
+export type LoggingDataMessage = _WithCamelKeys<LoggingDataMessageRaw>
 
-export interface LoggingDataAckedMessage {
+interface LoggingDataAckedMessageRaw {
   readonly _msgName: 'LOGGING_DATA_ACKED'
+  readonly _type: 'LOGGING_DATA_ACKED'
   target_system: number
   target_component: number
   sequence: number
@@ -5225,16 +5719,20 @@ export interface LoggingDataAckedMessage {
   first_message_offset: number
   data: Uint8Array
 }
+export type LoggingDataAckedMessage = _WithCamelKeys<LoggingDataAckedMessageRaw>
 
-export interface LoggingAckMessage {
+interface LoggingAckMessageRaw {
   readonly _msgName: 'LOGGING_ACK'
+  readonly _type: 'LOGGING_ACK'
   target_system: number
   target_component: number
   sequence: number
 }
+export type LoggingAckMessage = _WithCamelKeys<LoggingAckMessageRaw>
 
-export interface VideoStreamInformationMessage {
+interface VideoStreamInformationMessageRaw {
   readonly _msgName: 'VIDEO_STREAM_INFORMATION'
+  readonly _type: 'VIDEO_STREAM_INFORMATION'
   stream_id: number
   count: number
   type: VideoStreamType
@@ -5249,9 +5747,11 @@ export interface VideoStreamInformationMessage {
   uri: string
   encoding: VideoStreamEncoding
 }
+export type VideoStreamInformationMessage = _WithCamelKeys<VideoStreamInformationMessageRaw>
 
-export interface VideoStreamStatusMessage {
+interface VideoStreamStatusMessageRaw {
   readonly _msgName: 'VIDEO_STREAM_STATUS'
+  readonly _type: 'VIDEO_STREAM_STATUS'
   stream_id: number
   flags: VideoStreamStatusFlags
   framerate: number
@@ -5261,9 +5761,11 @@ export interface VideoStreamStatusMessage {
   rotation: number
   hfov: number
 }
+export type VideoStreamStatusMessage = _WithCamelKeys<VideoStreamStatusMessageRaw>
 
-export interface CameraFovStatusMessage {
+interface CameraFovStatusMessageRaw {
   readonly _msgName: 'CAMERA_FOV_STATUS'
+  readonly _type: 'CAMERA_FOV_STATUS'
   time_boot_ms: number
   lat_camera: number
   lon_camera: number
@@ -5275,9 +5777,11 @@ export interface CameraFovStatusMessage {
   hfov: number
   vfov: number
 }
+export type CameraFovStatusMessage = _WithCamelKeys<CameraFovStatusMessageRaw>
 
-export interface CameraTrackingImageStatusMessage {
+interface CameraTrackingImageStatusMessageRaw {
   readonly _msgName: 'CAMERA_TRACKING_IMAGE_STATUS'
+  readonly _type: 'CAMERA_TRACKING_IMAGE_STATUS'
   tracking_status: CameraTrackingStatusFlags
   tracking_mode: CameraTrackingMode
   target_data: CameraTrackingTargetData
@@ -5289,9 +5793,11 @@ export interface CameraTrackingImageStatusMessage {
   rec_bottom_x: number
   rec_bottom_y: number
 }
+export type CameraTrackingImageStatusMessage = _WithCamelKeys<CameraTrackingImageStatusMessageRaw>
 
-export interface CameraTrackingGeoStatusMessage {
+interface CameraTrackingGeoStatusMessageRaw {
   readonly _msgName: 'CAMERA_TRACKING_GEO_STATUS'
+  readonly _type: 'CAMERA_TRACKING_GEO_STATUS'
   tracking_status: CameraTrackingStatusFlags
   lat: number
   lon: number
@@ -5306,9 +5812,11 @@ export interface CameraTrackingGeoStatusMessage {
   hdg: number
   hdg_acc: number
 }
+export type CameraTrackingGeoStatusMessage = _WithCamelKeys<CameraTrackingGeoStatusMessageRaw>
 
-export interface CameraThermalRangeMessage {
+interface CameraThermalRangeMessageRaw {
   readonly _msgName: 'CAMERA_THERMAL_RANGE'
+  readonly _type: 'CAMERA_THERMAL_RANGE'
   time_boot_ms: number
   stream_id: number
   camera_device_id: number
@@ -5319,9 +5827,11 @@ export interface CameraThermalRangeMessage {
   min_point_x: number
   min_point_y: number
 }
+export type CameraThermalRangeMessage = _WithCamelKeys<CameraThermalRangeMessageRaw>
 
-export interface GimbalManagerInformationMessage {
+interface GimbalManagerInformationMessageRaw {
   readonly _msgName: 'GIMBAL_MANAGER_INFORMATION'
+  readonly _type: 'GIMBAL_MANAGER_INFORMATION'
   time_boot_ms: number
   cap_flags: GimbalManagerCapFlags
   gimbal_device_id: number
@@ -5332,9 +5842,11 @@ export interface GimbalManagerInformationMessage {
   yaw_min: number
   yaw_max: number
 }
+export type GimbalManagerInformationMessage = _WithCamelKeys<GimbalManagerInformationMessageRaw>
 
-export interface GimbalManagerStatusMessage {
+interface GimbalManagerStatusMessageRaw {
   readonly _msgName: 'GIMBAL_MANAGER_STATUS'
+  readonly _type: 'GIMBAL_MANAGER_STATUS'
   time_boot_ms: number
   flags: GimbalManagerFlags
   gimbal_device_id: number
@@ -5343,9 +5855,11 @@ export interface GimbalManagerStatusMessage {
   secondary_control_sysid: number
   secondary_control_compid: number
 }
+export type GimbalManagerStatusMessage = _WithCamelKeys<GimbalManagerStatusMessageRaw>
 
-export interface GimbalManagerSetAttitudeMessage {
+interface GimbalManagerSetAttitudeMessageRaw {
   readonly _msgName: 'GIMBAL_MANAGER_SET_ATTITUDE'
+  readonly _type: 'GIMBAL_MANAGER_SET_ATTITUDE'
   target_system: number
   target_component: number
   flags: GimbalManagerFlags
@@ -5355,9 +5869,11 @@ export interface GimbalManagerSetAttitudeMessage {
   angular_velocity_y: number
   angular_velocity_z: number
 }
+export type GimbalManagerSetAttitudeMessage = _WithCamelKeys<GimbalManagerSetAttitudeMessageRaw>
 
-export interface GimbalDeviceInformationMessage {
+interface GimbalDeviceInformationMessageRaw {
   readonly _msgName: 'GIMBAL_DEVICE_INFORMATION'
+  readonly _type: 'GIMBAL_DEVICE_INFORMATION'
   time_boot_ms: number
   vendor_name: string
   model_name: string
@@ -5376,9 +5892,11 @@ export interface GimbalDeviceInformationMessage {
   gimbal_device_id: number
   cap_flags2: GimbalDeviceCapFlags
 }
+export type GimbalDeviceInformationMessage = _WithCamelKeys<GimbalDeviceInformationMessageRaw>
 
-export interface GimbalDeviceSetAttitudeMessage {
+interface GimbalDeviceSetAttitudeMessageRaw {
   readonly _msgName: 'GIMBAL_DEVICE_SET_ATTITUDE'
+  readonly _type: 'GIMBAL_DEVICE_SET_ATTITUDE'
   target_system: number
   target_component: number
   flags: GimbalDeviceFlags
@@ -5387,9 +5905,11 @@ export interface GimbalDeviceSetAttitudeMessage {
   angular_velocity_y: number
   angular_velocity_z: number
 }
+export type GimbalDeviceSetAttitudeMessage = _WithCamelKeys<GimbalDeviceSetAttitudeMessageRaw>
 
-export interface GimbalDeviceAttitudeStatusMessage {
+interface GimbalDeviceAttitudeStatusMessageRaw {
   readonly _msgName: 'GIMBAL_DEVICE_ATTITUDE_STATUS'
+  readonly _type: 'GIMBAL_DEVICE_ATTITUDE_STATUS'
   target_system: number
   target_component: number
   time_boot_ms: number
@@ -5403,9 +5923,11 @@ export interface GimbalDeviceAttitudeStatusMessage {
   delta_yaw_velocity: number
   gimbal_device_id: number
 }
+export type GimbalDeviceAttitudeStatusMessage = _WithCamelKeys<GimbalDeviceAttitudeStatusMessageRaw>
 
-export interface AutopilotStateForGimbalDeviceMessage {
+interface AutopilotStateForGimbalDeviceMessageRaw {
   readonly _msgName: 'AUTOPILOT_STATE_FOR_GIMBAL_DEVICE'
+  readonly _type: 'AUTOPILOT_STATE_FOR_GIMBAL_DEVICE'
   target_system: number
   target_component: number
   time_boot_us: bigint
@@ -5420,9 +5942,11 @@ export interface AutopilotStateForGimbalDeviceMessage {
   landed_state: MavLandedState
   angular_velocity_z: number
 }
+export type AutopilotStateForGimbalDeviceMessage = _WithCamelKeys<AutopilotStateForGimbalDeviceMessageRaw>
 
-export interface GimbalManagerSetPitchyawMessage {
+interface GimbalManagerSetPitchyawMessageRaw {
   readonly _msgName: 'GIMBAL_MANAGER_SET_PITCHYAW'
+  readonly _type: 'GIMBAL_MANAGER_SET_PITCHYAW'
   target_system: number
   target_component: number
   flags: GimbalManagerFlags
@@ -5432,9 +5956,11 @@ export interface GimbalManagerSetPitchyawMessage {
   pitch_rate: number
   yaw_rate: number
 }
+export type GimbalManagerSetPitchyawMessage = _WithCamelKeys<GimbalManagerSetPitchyawMessageRaw>
 
-export interface GimbalManagerSetManualControlMessage {
+interface GimbalManagerSetManualControlMessageRaw {
   readonly _msgName: 'GIMBAL_MANAGER_SET_MANUAL_CONTROL'
+  readonly _type: 'GIMBAL_MANAGER_SET_MANUAL_CONTROL'
   target_system: number
   target_component: number
   flags: GimbalManagerFlags
@@ -5444,24 +5970,49 @@ export interface GimbalManagerSetManualControlMessage {
   pitch_rate: number
   yaw_rate: number
 }
+export type GimbalManagerSetManualControlMessage = _WithCamelKeys<GimbalManagerSetManualControlMessageRaw>
 
-export interface AirspeedMessage {
+interface AirspeedMessageRaw {
   readonly _msgName: 'AIRSPEED'
+  readonly _type: 'AIRSPEED'
   id: number
   airspeed: number
   temperature: number
   raw_press: number
   flags: AirspeedSensorFlags
 }
+export type AirspeedMessage = _WithCamelKeys<AirspeedMessageRaw>
 
-export interface WifiConfigApMessage {
+interface GlobalPositionSensorMessageRaw {
+  readonly _msgName: 'GLOBAL_POSITION_SENSOR'
+  readonly _type: 'GLOBAL_POSITION_SENSOR'
+  target_system: number
+  target_component: number
+  id: number
+  time_usec: bigint
+  processing_time: number
+  source: GlobalPositionSrc
+  flags: GlobalPositionFlags
+  lat: number
+  lon: number
+  alt_ellipsoid: number
+  alt: number
+  eph: number
+  epv: number
+}
+export type GlobalPositionSensorMessage = _WithCamelKeys<GlobalPositionSensorMessageRaw>
+
+interface WifiConfigApMessageRaw {
   readonly _msgName: 'WIFI_CONFIG_AP'
+  readonly _type: 'WIFI_CONFIG_AP'
   ssid: string
   password: string
 }
+export type WifiConfigApMessage = _WithCamelKeys<WifiConfigApMessageRaw>
 
-export interface AisVesselMessage {
+interface AisVesselMessageRaw {
   readonly _msgName: 'AIS_VESSEL'
+  readonly _type: 'AIS_VESSEL'
   MMSI: number
   lat: number
   lon: number
@@ -5480,9 +6031,11 @@ export interface AisVesselMessage {
   tslc: number
   flags: AisFlags
 }
+export type AisVesselMessage = _WithCamelKeys<AisVesselMessageRaw>
 
-export interface UavcanNodeStatusMessage {
+interface UavcanNodeStatusMessageRaw {
   readonly _msgName: 'UAVCAN_NODE_STATUS'
+  readonly _type: 'UAVCAN_NODE_STATUS'
   time_usec: bigint
   uptime_sec: number
   health: UavcanNodeHealth
@@ -5490,9 +6043,11 @@ export interface UavcanNodeStatusMessage {
   sub_mode: number
   vendor_specific_status_code: number
 }
+export type UavcanNodeStatusMessage = _WithCamelKeys<UavcanNodeStatusMessageRaw>
 
-export interface UavcanNodeInfoMessage {
+interface UavcanNodeInfoMessageRaw {
   readonly _msgName: 'UAVCAN_NODE_INFO'
+  readonly _type: 'UAVCAN_NODE_INFO'
   time_usec: bigint
   uptime_sec: number
   name: string
@@ -5503,49 +6058,61 @@ export interface UavcanNodeInfoMessage {
   sw_version_minor: number
   sw_vcs_commit: number
 }
+export type UavcanNodeInfoMessage = _WithCamelKeys<UavcanNodeInfoMessageRaw>
 
-export interface ParamExtRequestReadMessage {
+interface ParamExtRequestReadMessageRaw {
   readonly _msgName: 'PARAM_EXT_REQUEST_READ'
+  readonly _type: 'PARAM_EXT_REQUEST_READ'
   target_system: number
   target_component: number
   param_id: string
   param_index: number
 }
+export type ParamExtRequestReadMessage = _WithCamelKeys<ParamExtRequestReadMessageRaw>
 
-export interface ParamExtRequestListMessage {
+interface ParamExtRequestListMessageRaw {
   readonly _msgName: 'PARAM_EXT_REQUEST_LIST'
+  readonly _type: 'PARAM_EXT_REQUEST_LIST'
   target_system: number
   target_component: number
 }
+export type ParamExtRequestListMessage = _WithCamelKeys<ParamExtRequestListMessageRaw>
 
-export interface ParamExtValueMessage {
+interface ParamExtValueMessageRaw {
   readonly _msgName: 'PARAM_EXT_VALUE'
+  readonly _type: 'PARAM_EXT_VALUE'
   param_id: string
   param_value: string
   param_type: MavParamExtType
   param_count: number
   param_index: number
 }
+export type ParamExtValueMessage = _WithCamelKeys<ParamExtValueMessageRaw>
 
-export interface ParamExtSetMessage {
+interface ParamExtSetMessageRaw {
   readonly _msgName: 'PARAM_EXT_SET'
+  readonly _type: 'PARAM_EXT_SET'
   target_system: number
   target_component: number
   param_id: string
   param_value: string
   param_type: MavParamExtType
 }
+export type ParamExtSetMessage = _WithCamelKeys<ParamExtSetMessageRaw>
 
-export interface ParamExtAckMessage {
+interface ParamExtAckMessageRaw {
   readonly _msgName: 'PARAM_EXT_ACK'
+  readonly _type: 'PARAM_EXT_ACK'
   param_id: string
   param_value: string
   param_type: MavParamExtType
   param_result: ParamAck
 }
+export type ParamExtAckMessage = _WithCamelKeys<ParamExtAckMessageRaw>
 
-export interface ObstacleDistanceMessage {
+interface ObstacleDistanceMessageRaw {
   readonly _msgName: 'OBSTACLE_DISTANCE'
+  readonly _type: 'OBSTACLE_DISTANCE'
   time_usec: bigint
   sensor_type: MavDistanceSensor
   distances: number[]
@@ -5556,9 +6123,11 @@ export interface ObstacleDistanceMessage {
   angle_offset: number
   frame: MavFrame
 }
+export type ObstacleDistanceMessage = _WithCamelKeys<ObstacleDistanceMessageRaw>
 
-export interface OdometryMessage {
+interface OdometryMessageRaw {
   readonly _msgName: 'ODOMETRY'
+  readonly _type: 'ODOMETRY'
   time_usec: bigint
   frame_id: MavFrame
   child_frame_id: MavFrame
@@ -5578,9 +6147,11 @@ export interface OdometryMessage {
   estimator_type: MavEstimatorType
   quality: number
 }
+export type OdometryMessage = _WithCamelKeys<OdometryMessageRaw>
 
-export interface TrajectoryRepresentationWaypointsMessage {
+interface TrajectoryRepresentationWaypointsMessageRaw {
   readonly _msgName: 'TRAJECTORY_REPRESENTATION_WAYPOINTS'
+  readonly _type: 'TRAJECTORY_REPRESENTATION_WAYPOINTS'
   time_usec: bigint
   valid_points: number
   pos_x: number[]
@@ -5596,9 +6167,11 @@ export interface TrajectoryRepresentationWaypointsMessage {
   vel_yaw: number[]
   command: number[]
 }
+export type TrajectoryRepresentationWaypointsMessage = _WithCamelKeys<TrajectoryRepresentationWaypointsMessageRaw>
 
-export interface TrajectoryRepresentationBezierMessage {
+interface TrajectoryRepresentationBezierMessageRaw {
   readonly _msgName: 'TRAJECTORY_REPRESENTATION_BEZIER'
+  readonly _type: 'TRAJECTORY_REPRESENTATION_BEZIER'
   time_usec: bigint
   valid_points: number
   pos_x: number[]
@@ -5607,9 +6180,11 @@ export interface TrajectoryRepresentationBezierMessage {
   delta: number[]
   pos_yaw: number[]
 }
+export type TrajectoryRepresentationBezierMessage = _WithCamelKeys<TrajectoryRepresentationBezierMessageRaw>
 
-export interface IsbdLinkStatusMessage {
+interface IsbdLinkStatusMessageRaw {
   readonly _msgName: 'ISBD_LINK_STATUS'
+  readonly _type: 'ISBD_LINK_STATUS'
   timestamp: bigint
   last_heartbeat: bigint
   failed_sessions: number
@@ -5619,15 +6194,19 @@ export interface IsbdLinkStatusMessage {
   tx_session_pending: number
   rx_session_pending: number
 }
+export type IsbdLinkStatusMessage = _WithCamelKeys<IsbdLinkStatusMessageRaw>
 
-export interface RawRpmMessage {
+interface RawRpmMessageRaw {
   readonly _msgName: 'RAW_RPM'
+  readonly _type: 'RAW_RPM'
   index: number
   frequency: number
 }
+export type RawRpmMessage = _WithCamelKeys<RawRpmMessageRaw>
 
-export interface UtmGlobalPositionMessage {
+interface UtmGlobalPositionMessageRaw {
   readonly _msgName: 'UTM_GLOBAL_POSITION'
+  readonly _type: 'UTM_GLOBAL_POSITION'
   time: bigint
   uas_id: Uint8Array
   lat: number
@@ -5647,26 +6226,32 @@ export interface UtmGlobalPositionMessage {
   flight_state: UtmFlightState
   flags: UtmDataAvailFlags
 }
+export type UtmGlobalPositionMessage = _WithCamelKeys<UtmGlobalPositionMessageRaw>
 
-export interface ParamErrorMessage {
+interface ParamErrorMessageRaw {
   readonly _msgName: 'PARAM_ERROR'
+  readonly _type: 'PARAM_ERROR'
   target_system: number
   target_component: number
   param_id: string
   param_index: number
   error: MavParamError
 }
+export type ParamErrorMessage = _WithCamelKeys<ParamErrorMessageRaw>
 
-export interface DebugFloatArrayMessage {
+interface DebugFloatArrayMessageRaw {
   readonly _msgName: 'DEBUG_FLOAT_ARRAY'
+  readonly _type: 'DEBUG_FLOAT_ARRAY'
   time_usec: bigint
   name: string
   array_id: number
   data: number[]
 }
+export type DebugFloatArrayMessage = _WithCamelKeys<DebugFloatArrayMessageRaw>
 
-export interface OrbitExecutionStatusMessage {
+interface OrbitExecutionStatusMessageRaw {
   readonly _msgName: 'ORBIT_EXECUTION_STATUS'
+  readonly _type: 'ORBIT_EXECUTION_STATUS'
   time_usec: bigint
   radius: number
   frame: MavFrame
@@ -5674,9 +6259,11 @@ export interface OrbitExecutionStatusMessage {
   y: number
   z: number
 }
+export type OrbitExecutionStatusMessage = _WithCamelKeys<OrbitExecutionStatusMessageRaw>
 
-export interface SmartBatteryInfoMessage {
+interface SmartBatteryInfoMessageRaw {
   readonly _msgName: 'SMART_BATTERY_INFO'
+  readonly _type: 'SMART_BATTERY_INFO'
   id: number
   battery_function: MavBatteryFunction
   type: MavBatteryType
@@ -5695,9 +6282,11 @@ export interface SmartBatteryInfoMessage {
   discharge_maximum_burst_current: number
   manufacture_date: string
 }
+export type SmartBatteryInfoMessage = _WithCamelKeys<SmartBatteryInfoMessageRaw>
 
-export interface GeneratorStatusMessage {
+interface GeneratorStatusMessageRaw {
   readonly _msgName: 'GENERATOR_STATUS'
+  readonly _type: 'GENERATOR_STATUS'
   status: bigint
   generator_speed: number
   battery_current: number
@@ -5710,32 +6299,40 @@ export interface GeneratorStatusMessage {
   runtime: number
   time_until_maintenance: number
 }
+export type GeneratorStatusMessage = _WithCamelKeys<GeneratorStatusMessageRaw>
 
-export interface ActuatorOutputStatusMessage {
+interface ActuatorOutputStatusMessageRaw {
   readonly _msgName: 'ACTUATOR_OUTPUT_STATUS'
+  readonly _type: 'ACTUATOR_OUTPUT_STATUS'
   time_usec: bigint
   active: number
   actuator: number[]
 }
+export type ActuatorOutputStatusMessage = _WithCamelKeys<ActuatorOutputStatusMessageRaw>
 
-export interface RelayStatusMessage {
+interface RelayStatusMessageRaw {
   readonly _msgName: 'RELAY_STATUS'
+  readonly _type: 'RELAY_STATUS'
   time_boot_ms: number
   on: number
   present: number
 }
+export type RelayStatusMessage = _WithCamelKeys<RelayStatusMessageRaw>
 
-export interface TunnelMessage {
+interface TunnelMessageRaw {
   readonly _msgName: 'TUNNEL'
+  readonly _type: 'TUNNEL'
   target_system: number
   target_component: number
   payload_type: MavTunnelPayloadType
   payload_length: number
   payload: Uint8Array
 }
+export type TunnelMessage = _WithCamelKeys<TunnelMessageRaw>
 
-export interface CanFrameMessage {
+interface CanFrameMessageRaw {
   readonly _msgName: 'CAN_FRAME'
+  readonly _type: 'CAN_FRAME'
   target_system: number
   target_component: number
   bus: number
@@ -5743,9 +6340,11 @@ export interface CanFrameMessage {
   id: number
   data: Uint8Array
 }
+export type CanFrameMessage = _WithCamelKeys<CanFrameMessageRaw>
 
-export interface CanfdFrameMessage {
+interface CanfdFrameMessageRaw {
   readonly _msgName: 'CANFD_FRAME'
+  readonly _type: 'CANFD_FRAME'
   target_system: number
   target_component: number
   bus: number
@@ -5753,9 +6352,11 @@ export interface CanfdFrameMessage {
   id: number
   data: Uint8Array
 }
+export type CanfdFrameMessage = _WithCamelKeys<CanfdFrameMessageRaw>
 
-export interface CanFilterModifyMessage {
+interface CanFilterModifyMessageRaw {
   readonly _msgName: 'CAN_FILTER_MODIFY'
+  readonly _type: 'CAN_FILTER_MODIFY'
   target_system: number
   target_component: number
   bus: number
@@ -5763,9 +6364,11 @@ export interface CanFilterModifyMessage {
   num_ids: number
   ids: number[]
 }
+export type CanFilterModifyMessage = _WithCamelKeys<CanFilterModifyMessageRaw>
 
-export interface OnboardComputerStatusMessage {
+interface OnboardComputerStatusMessageRaw {
   readonly _msgName: 'ONBOARD_COMPUTER_STATUS'
+  readonly _type: 'ONBOARD_COMPUTER_STATUS'
   time_usec: bigint
   uptime: number
   type: number
@@ -5788,16 +6391,20 @@ export interface OnboardComputerStatusMessage {
   link_rx_max: number[]
   status_flags: ComputerStatusFlags
 }
+export type OnboardComputerStatusMessage = _WithCamelKeys<OnboardComputerStatusMessageRaw>
 
-export interface WheelDistanceMessage {
+interface WheelDistanceMessageRaw {
   readonly _msgName: 'WHEEL_DISTANCE'
+  readonly _type: 'WHEEL_DISTANCE'
   time_usec: bigint
   count: number
   distance: number[]
 }
+export type WheelDistanceMessage = _WithCamelKeys<WheelDistanceMessageRaw>
 
-export interface WinchStatusMessage {
+interface WinchStatusMessageRaw {
   readonly _msgName: 'WINCH_STATUS'
+  readonly _type: 'WINCH_STATUS'
   time_usec: bigint
   line_length: number
   speed: number
@@ -5807,9 +6414,11 @@ export interface WinchStatusMessage {
   temperature: number
   status: MavWinchStatusFlag
 }
+export type WinchStatusMessage = _WithCamelKeys<WinchStatusMessageRaw>
 
-export interface OpenDroneIdBasicIdMessage {
+interface OpenDroneIdBasicIdMessageRaw {
   readonly _msgName: 'OPEN_DRONE_ID_BASIC_ID'
+  readonly _type: 'OPEN_DRONE_ID_BASIC_ID'
   target_system: number
   target_component: number
   id_or_mac: Uint8Array
@@ -5817,9 +6426,11 @@ export interface OpenDroneIdBasicIdMessage {
   ua_type: MavOdidUaType
   uas_id: Uint8Array
 }
+export type OpenDroneIdBasicIdMessage = _WithCamelKeys<OpenDroneIdBasicIdMessageRaw>
 
-export interface OpenDroneIdLocationMessage {
+interface OpenDroneIdLocationMessageRaw {
   readonly _msgName: 'OPEN_DRONE_ID_LOCATION'
+  readonly _type: 'OPEN_DRONE_ID_LOCATION'
   target_system: number
   target_component: number
   id_or_mac: Uint8Array
@@ -5840,9 +6451,11 @@ export interface OpenDroneIdLocationMessage {
   timestamp: number
   timestamp_accuracy: MavOdidTimeAcc
 }
+export type OpenDroneIdLocationMessage = _WithCamelKeys<OpenDroneIdLocationMessageRaw>
 
-export interface OpenDroneIdAuthenticationMessage {
+interface OpenDroneIdAuthenticationMessageRaw {
   readonly _msgName: 'OPEN_DRONE_ID_AUTHENTICATION'
+  readonly _type: 'OPEN_DRONE_ID_AUTHENTICATION'
   target_system: number
   target_component: number
   id_or_mac: Uint8Array
@@ -5853,18 +6466,22 @@ export interface OpenDroneIdAuthenticationMessage {
   timestamp: number
   authentication_data: Uint8Array
 }
+export type OpenDroneIdAuthenticationMessage = _WithCamelKeys<OpenDroneIdAuthenticationMessageRaw>
 
-export interface OpenDroneIdSelfIdMessage {
+interface OpenDroneIdSelfIdMessageRaw {
   readonly _msgName: 'OPEN_DRONE_ID_SELF_ID'
+  readonly _type: 'OPEN_DRONE_ID_SELF_ID'
   target_system: number
   target_component: number
   id_or_mac: Uint8Array
   description_type: MavOdidDescType
   description: string
 }
+export type OpenDroneIdSelfIdMessage = _WithCamelKeys<OpenDroneIdSelfIdMessageRaw>
 
-export interface OpenDroneIdSystemMessage {
+interface OpenDroneIdSystemMessageRaw {
   readonly _msgName: 'OPEN_DRONE_ID_SYSTEM'
+  readonly _type: 'OPEN_DRONE_ID_SYSTEM'
   target_system: number
   target_component: number
   id_or_mac: Uint8Array
@@ -5881,18 +6498,22 @@ export interface OpenDroneIdSystemMessage {
   operator_altitude_geo: number
   timestamp: number
 }
+export type OpenDroneIdSystemMessage = _WithCamelKeys<OpenDroneIdSystemMessageRaw>
 
-export interface OpenDroneIdOperatorIdMessage {
+interface OpenDroneIdOperatorIdMessageRaw {
   readonly _msgName: 'OPEN_DRONE_ID_OPERATOR_ID'
+  readonly _type: 'OPEN_DRONE_ID_OPERATOR_ID'
   target_system: number
   target_component: number
   id_or_mac: Uint8Array
   operator_id_type: MavOdidOperatorIdType
   operator_id: string
 }
+export type OpenDroneIdOperatorIdMessage = _WithCamelKeys<OpenDroneIdOperatorIdMessageRaw>
 
-export interface OpenDroneIdMessagePackMessage {
+interface OpenDroneIdMessagePackMessageRaw {
   readonly _msgName: 'OPEN_DRONE_ID_MESSAGE_PACK'
+  readonly _type: 'OPEN_DRONE_ID_MESSAGE_PACK'
   target_system: number
   target_component: number
   id_or_mac: Uint8Array
@@ -5900,15 +6521,19 @@ export interface OpenDroneIdMessagePackMessage {
   msg_pack_size: number
   messages: Uint8Array
 }
+export type OpenDroneIdMessagePackMessage = _WithCamelKeys<OpenDroneIdMessagePackMessageRaw>
 
-export interface OpenDroneIdArmStatusMessage {
+interface OpenDroneIdArmStatusMessageRaw {
   readonly _msgName: 'OPEN_DRONE_ID_ARM_STATUS'
+  readonly _type: 'OPEN_DRONE_ID_ARM_STATUS'
   status: MavOdidArmStatus
   error: string
 }
+export type OpenDroneIdArmStatusMessage = _WithCamelKeys<OpenDroneIdArmStatusMessageRaw>
 
-export interface OpenDroneIdSystemUpdateMessage {
+interface OpenDroneIdSystemUpdateMessageRaw {
   readonly _msgName: 'OPEN_DRONE_ID_SYSTEM_UPDATE'
+  readonly _type: 'OPEN_DRONE_ID_SYSTEM_UPDATE'
   target_system: number
   target_component: number
   operator_latitude: number
@@ -5916,16 +6541,20 @@ export interface OpenDroneIdSystemUpdateMessage {
   operator_altitude_geo: number
   timestamp: number
 }
+export type OpenDroneIdSystemUpdateMessage = _WithCamelKeys<OpenDroneIdSystemUpdateMessageRaw>
 
-export interface HygrometerSensorMessage {
+interface HygrometerSensorMessageRaw {
   readonly _msgName: 'HYGROMETER_SENSOR'
+  readonly _type: 'HYGROMETER_SENSOR'
   id: number
   temperature: number
   humidity: number
 }
+export type HygrometerSensorMessage = _WithCamelKeys<HygrometerSensorMessageRaw>
 
-export interface UavionixAdsbOutCfgMessage {
+interface UavionixAdsbOutCfgMessageRaw {
   readonly _msgName: 'UAVIONIX_ADSB_OUT_CFG'
+  readonly _type: 'UAVIONIX_ADSB_OUT_CFG'
   ICAO: number
   callsign: string
   emitterType: AdsbEmitterType
@@ -5935,9 +6564,11 @@ export interface UavionixAdsbOutCfgMessage {
   stallSpeed: number
   rfSelect: UavionixAdsbOutRfSelect
 }
+export type UavionixAdsbOutCfgMessage = _WithCamelKeys<UavionixAdsbOutCfgMessageRaw>
 
-export interface UavionixAdsbOutDynamicMessage {
+interface UavionixAdsbOutDynamicMessageRaw {
   readonly _msgName: 'UAVIONIX_ADSB_OUT_DYNAMIC'
+  readonly _type: 'UAVIONIX_ADSB_OUT_DYNAMIC'
   utcTime: number
   gpsLat: number
   gpsLon: number
@@ -5955,29 +6586,39 @@ export interface UavionixAdsbOutDynamicMessage {
   state: UavionixAdsbOutDynamicState
   squawk: number
 }
+export type UavionixAdsbOutDynamicMessage = _WithCamelKeys<UavionixAdsbOutDynamicMessageRaw>
 
-export interface UavionixAdsbTransceiverHealthReportMessage {
+interface UavionixAdsbTransceiverHealthReportMessageRaw {
   readonly _msgName: 'UAVIONIX_ADSB_TRANSCEIVER_HEALTH_REPORT'
+  readonly _type: 'UAVIONIX_ADSB_TRANSCEIVER_HEALTH_REPORT'
   rfHealth: UavionixAdsbRfHealth
 }
+export type UavionixAdsbTransceiverHealthReportMessage = _WithCamelKeys<UavionixAdsbTransceiverHealthReportMessageRaw>
 
-export interface UavionixAdsbOutCfgRegistrationMessage {
+interface UavionixAdsbOutCfgRegistrationMessageRaw {
   readonly _msgName: 'UAVIONIX_ADSB_OUT_CFG_REGISTRATION'
+  readonly _type: 'UAVIONIX_ADSB_OUT_CFG_REGISTRATION'
   registration: string
 }
+export type UavionixAdsbOutCfgRegistrationMessage = _WithCamelKeys<UavionixAdsbOutCfgRegistrationMessageRaw>
 
-export interface UavionixAdsbOutCfgFlightidMessage {
+interface UavionixAdsbOutCfgFlightidMessageRaw {
   readonly _msgName: 'UAVIONIX_ADSB_OUT_CFG_FLIGHTID'
+  readonly _type: 'UAVIONIX_ADSB_OUT_CFG_FLIGHTID'
   flight_id: string
 }
+export type UavionixAdsbOutCfgFlightidMessage = _WithCamelKeys<UavionixAdsbOutCfgFlightidMessageRaw>
 
-export interface UavionixAdsbGetMessage {
+interface UavionixAdsbGetMessageRaw {
   readonly _msgName: 'UAVIONIX_ADSB_GET'
+  readonly _type: 'UAVIONIX_ADSB_GET'
   ReqMessageId: number
 }
+export type UavionixAdsbGetMessage = _WithCamelKeys<UavionixAdsbGetMessageRaw>
 
-export interface UavionixAdsbOutControlMessage {
+interface UavionixAdsbOutControlMessageRaw {
   readonly _msgName: 'UAVIONIX_ADSB_OUT_CONTROL'
+  readonly _type: 'UAVIONIX_ADSB_OUT_CONTROL'
   state: UavionixAdsbOutControlState
   baroAltMSL: number
   squawk: number
@@ -5985,9 +6626,11 @@ export interface UavionixAdsbOutControlMessage {
   flight_id: string
   x_bit: UavionixAdsbXbit
 }
+export type UavionixAdsbOutControlMessage = _WithCamelKeys<UavionixAdsbOutControlMessageRaw>
 
-export interface UavionixAdsbOutStatusMessage {
+interface UavionixAdsbOutStatusMessageRaw {
   readonly _msgName: 'UAVIONIX_ADSB_OUT_STATUS'
+  readonly _type: 'UAVIONIX_ADSB_OUT_STATUS'
   state: UavionixAdsbOutStatusState
   squawk: number
   NIC_NACp: UavionixAdsbOutStatusNicNacp
@@ -5995,14 +6638,18 @@ export interface UavionixAdsbOutStatusMessage {
   fault: UavionixAdsbOutStatusFault
   flight_id: string
 }
+export type UavionixAdsbOutStatusMessage = _WithCamelKeys<UavionixAdsbOutStatusMessageRaw>
 
-export interface IcarousHeartbeatMessage {
+interface IcarousHeartbeatMessageRaw {
   readonly _msgName: 'ICAROUS_HEARTBEAT'
+  readonly _type: 'ICAROUS_HEARTBEAT'
   status: IcarousFmsState
 }
+export type IcarousHeartbeatMessage = _WithCamelKeys<IcarousHeartbeatMessageRaw>
 
-export interface IcarousKinematicBandsMessage {
+interface IcarousKinematicBandsMessageRaw {
   readonly _msgName: 'ICAROUS_KINEMATIC_BANDS'
+  readonly _type: 'ICAROUS_KINEMATIC_BANDS'
   numBands: number
   type1: IcarousTrackBandTypes
   min1: number
@@ -6020,9 +6667,11 @@ export interface IcarousKinematicBandsMessage {
   min5: number
   max5: number
 }
+export type IcarousKinematicBandsMessage = _WithCamelKeys<IcarousKinematicBandsMessageRaw>
 
-export interface LoweheiserGovEfiMessage {
+interface LoweheiserGovEfiMessageRaw {
   readonly _msgName: 'LOWEHEISER_GOV_EFI'
+  readonly _type: 'LOWEHEISER_GOV_EFI'
   volt_batt: number
   curr_batt: number
   curr_gen: number
@@ -6047,14 +6696,18 @@ export interface LoweheiserGovEfiMessage {
   generator_status: number
   efi_status: number
 }
+export type LoweheiserGovEfiMessage = _WithCamelKeys<LoweheiserGovEfiMessageRaw>
 
-export interface CubepilotRawRcMessage {
+interface CubepilotRawRcMessageRaw {
   readonly _msgName: 'CUBEPILOT_RAW_RC'
+  readonly _type: 'CUBEPILOT_RAW_RC'
   rc_raw: Uint8Array
 }
+export type CubepilotRawRcMessage = _WithCamelKeys<CubepilotRawRcMessageRaw>
 
-export interface HerelinkVideoStreamInformationMessage {
+interface HerelinkVideoStreamInformationMessageRaw {
   readonly _msgName: 'HERELINK_VIDEO_STREAM_INFORMATION'
+  readonly _type: 'HERELINK_VIDEO_STREAM_INFORMATION'
   camera_id: number
   status: number
   framerate: number
@@ -6064,9 +6717,11 @@ export interface HerelinkVideoStreamInformationMessage {
   rotation: number
   uri: string
 }
+export type HerelinkVideoStreamInformationMessage = _WithCamelKeys<HerelinkVideoStreamInformationMessageRaw>
 
-export interface HerelinkTelemMessage {
+interface HerelinkTelemMessageRaw {
   readonly _msgName: 'HERELINK_TELEM'
+  readonly _type: 'HERELINK_TELEM'
   rssi: number
   snr: number
   rf_freq: number
@@ -6075,35 +6730,45 @@ export interface HerelinkTelemMessage {
   cpu_temp: number
   board_temp: number
 }
+export type HerelinkTelemMessage = _WithCamelKeys<HerelinkTelemMessageRaw>
 
-export interface CubepilotFirmwareUpdateStartMessage {
+interface CubepilotFirmwareUpdateStartMessageRaw {
   readonly _msgName: 'CUBEPILOT_FIRMWARE_UPDATE_START'
+  readonly _type: 'CUBEPILOT_FIRMWARE_UPDATE_START'
   target_system: number
   target_component: number
   size: number
   crc: number
 }
+export type CubepilotFirmwareUpdateStartMessage = _WithCamelKeys<CubepilotFirmwareUpdateStartMessageRaw>
 
-export interface CubepilotFirmwareUpdateRespMessage {
+interface CubepilotFirmwareUpdateRespMessageRaw {
   readonly _msgName: 'CUBEPILOT_FIRMWARE_UPDATE_RESP'
+  readonly _type: 'CUBEPILOT_FIRMWARE_UPDATE_RESP'
   target_system: number
   target_component: number
   offset: number
 }
+export type CubepilotFirmwareUpdateRespMessage = _WithCamelKeys<CubepilotFirmwareUpdateRespMessageRaw>
 
-export interface AirlinkAuthMessage {
+interface AirlinkAuthMessageRaw {
   readonly _msgName: 'AIRLINK_AUTH'
+  readonly _type: 'AIRLINK_AUTH'
   login: string
   password: string
 }
+export type AirlinkAuthMessage = _WithCamelKeys<AirlinkAuthMessageRaw>
 
-export interface AirlinkAuthResponseMessage {
+interface AirlinkAuthResponseMessageRaw {
   readonly _msgName: 'AIRLINK_AUTH_RESPONSE'
+  readonly _type: 'AIRLINK_AUTH_RESPONSE'
   resp_type: AirlinkAuthResponseType
 }
+export type AirlinkAuthResponseMessage = _WithCamelKeys<AirlinkAuthResponseMessageRaw>
 
-export interface GlobalPositionIntMessage {
+interface GlobalPositionIntMessageRaw {
   readonly _msgName: 'GLOBAL_POSITION_INT'
+  readonly _type: 'GLOBAL_POSITION_INT'
   time_boot_ms: number
   lat: number
   lon: number
@@ -6114,9 +6779,11 @@ export interface GlobalPositionIntMessage {
   vz: number
   hdg: number
 }
+export type GlobalPositionIntMessage = _WithCamelKeys<GlobalPositionIntMessageRaw>
 
-export interface AutopilotVersionMessage {
+interface AutopilotVersionMessageRaw {
   readonly _msgName: 'AUTOPILOT_VERSION'
+  readonly _type: 'AUTOPILOT_VERSION'
   capabilities: bigint
   flight_sw_version: number
   middleware_sw_version: number
@@ -6130,9 +6797,11 @@ export interface AutopilotVersionMessage {
   uid: bigint
   uid2: Uint8Array
 }
+export type AutopilotVersionMessage = _WithCamelKeys<AutopilotVersionMessageRaw>
 
-export interface HeartbeatMessage {
+interface HeartbeatMessageRaw {
   readonly _msgName: 'HEARTBEAT'
+  readonly _type: 'HEARTBEAT'
   type: MavType
   autopilot: MavAutopilot
   base_mode: MavModeFlag
@@ -6140,6 +6809,7 @@ export interface HeartbeatMessage {
   system_status: MavState
   mavlink_version: number
 }
+export type HeartbeatMessage = _WithCamelKeys<HeartbeatMessageRaw>
 
 export type MavlinkMessage =
   | SensorOffsetsMessage
@@ -6381,6 +7051,7 @@ export type MavlinkMessage =
   | GimbalManagerSetPitchyawMessage
   | GimbalManagerSetManualControlMessage
   | AirspeedMessage
+  | GlobalPositionSensorMessage
   | WifiConfigApMessage
   | AisVesselMessage
   | UavcanNodeStatusMessage
@@ -6674,6 +7345,7 @@ export const CRCS: Record<number, number> = {
   287: 1,
   288: 20,
   295: 234,
+  296: 158,
   299: 19,
   301: 243,
   310: 28,
@@ -6977,6 +7649,7 @@ export const FULL_LENGTHS: Record<number, number> = {
   287: 23,
   288: 23,
   295: 12,
+  296: 41,
   299: 96,
   301: 58,
   310: 17,
@@ -7280,6 +7953,7 @@ export const BASE_LENGTHS: Record<number, number> = {
   287: 23,
   288: 23,
   295: 12,
+  296: 41,
   299: 96,
   301: 58,
   310: 17,
@@ -7468,6 +8142,7 @@ export const MSG_IDS: Record<string, number> = {
   'GIMBAL_TORQUE_CMD_REPORT': 214,
   'GLOBAL_POSITION_INT': 33,
   'GLOBAL_POSITION_INT_COV': 63,
+  'GLOBAL_POSITION_SENSOR': 296,
   'GLOBAL_VISION_POSITION_ESTIMATE': 101,
   'GOPRO_GET_REQUEST': 216,
   'GOPRO_GET_RESPONSE': 217,
@@ -7670,8 +8345,9 @@ export const MSG_IDS: Record<string, number> = {
 
 function decode_SENSOR_OFFSETS(p: Uint8Array): SensorOffsetsMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SENSOR_OFFSETS',
+    _type: 'SENSOR_OFFSETS',
     mag_declination: v.getFloat32(0, true),
     raw_press: v.getInt32(4, true),
     raw_temp: v.getInt32(8, true),
@@ -7684,48 +8360,52 @@ function decode_SENSOR_OFFSETS(p: Uint8Array): SensorOffsetsMessage {
     mag_ofs_x: v.getInt16(36, true),
     mag_ofs_y: v.getInt16(38, true),
     mag_ofs_z: v.getInt16(40, true),
-  }
+  }) as SensorOffsetsMessage
 }
 
 function decode_SET_MAG_OFFSETS(p: Uint8Array): SetMagOffsetsMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SET_MAG_OFFSETS',
+    _type: 'SET_MAG_OFFSETS',
     mag_ofs_x: v.getInt16(0, true),
     mag_ofs_y: v.getInt16(2, true),
     mag_ofs_z: v.getInt16(4, true),
     target_system: v.getUint8(6),
     target_component: v.getUint8(7),
-  }
+  }) as SetMagOffsetsMessage
 }
 
 function decode_MEMINFO(p: Uint8Array): MeminfoMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MEMINFO',
+    _type: 'MEMINFO',
     brkval: v.getUint16(0, true),
     freemem: v.getUint16(2, true),
     freemem32: v.getUint32(4, true),
-  }
+  }) as MeminfoMessage
 }
 
 function decode_AP_ADC(p: Uint8Array): ApAdcMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AP_ADC',
+    _type: 'AP_ADC',
     adc1: v.getUint16(0, true),
     adc2: v.getUint16(2, true),
     adc3: v.getUint16(4, true),
     adc4: v.getUint16(6, true),
     adc5: v.getUint16(8, true),
     adc6: v.getUint16(10, true),
-  }
+  }) as ApAdcMessage
 }
 
 function decode_DIGICAM_CONFIGURE(p: Uint8Array): DigicamConfigureMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DIGICAM_CONFIGURE',
+    _type: 'DIGICAM_CONFIGURE',
     extra_value: v.getFloat32(0, true),
     shutter_speed: v.getUint16(4, true),
     target_system: v.getUint8(6),
@@ -7737,13 +8417,14 @@ function decode_DIGICAM_CONFIGURE(p: Uint8Array): DigicamConfigureMessage {
     command_id: v.getUint8(12),
     engine_cut_off: v.getUint8(13),
     extra_param: v.getUint8(14),
-  }
+  }) as DigicamConfigureMessage
 }
 
 function decode_DIGICAM_CONTROL(p: Uint8Array): DigicamControlMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DIGICAM_CONTROL',
+    _type: 'DIGICAM_CONTROL',
     extra_value: v.getFloat32(0, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
@@ -7754,75 +8435,81 @@ function decode_DIGICAM_CONTROL(p: Uint8Array): DigicamControlMessage {
     shot: v.getUint8(10),
     command_id: v.getUint8(11),
     extra_param: v.getUint8(12),
-  }
+  }) as DigicamControlMessage
 }
 
 function decode_MOUNT_CONFIGURE(p: Uint8Array): MountConfigureMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MOUNT_CONFIGURE',
+    _type: 'MOUNT_CONFIGURE',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     mount_mode: v.getUint8(2) as MavMountMode,
     stab_roll: v.getUint8(3),
     stab_pitch: v.getUint8(4),
     stab_yaw: v.getUint8(5),
-  }
+  }) as MountConfigureMessage
 }
 
 function decode_MOUNT_CONTROL(p: Uint8Array): MountControlMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MOUNT_CONTROL',
+    _type: 'MOUNT_CONTROL',
     input_a: v.getInt32(0, true),
     input_b: v.getInt32(4, true),
     input_c: v.getInt32(8, true),
     target_system: v.getUint8(12),
     target_component: v.getUint8(13),
     save_position: v.getUint8(14),
-  }
+  }) as MountControlMessage
 }
 
 function decode_MOUNT_STATUS(p: Uint8Array): MountStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MOUNT_STATUS',
+    _type: 'MOUNT_STATUS',
     pointing_a: v.getInt32(0, true),
     pointing_b: v.getInt32(4, true),
     pointing_c: v.getInt32(8, true),
     target_system: v.getUint8(12),
     target_component: v.getUint8(13),
     mount_mode: v.getUint8(14) as MavMountMode,
-  }
+  }) as MountStatusMessage
 }
 
 function decode_FENCE_POINT(p: Uint8Array): FencePointMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'FENCE_POINT',
+    _type: 'FENCE_POINT',
     lat: v.getFloat32(0, true),
     lng: v.getFloat32(4, true),
     target_system: v.getUint8(8),
     target_component: v.getUint8(9),
     idx: v.getUint8(10),
     count: v.getUint8(11),
-  }
+  }) as FencePointMessage
 }
 
 function decode_FENCE_FETCH_POINT(p: Uint8Array): FenceFetchPointMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'FENCE_FETCH_POINT',
+    _type: 'FENCE_FETCH_POINT',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     idx: v.getUint8(2),
-  }
+  }) as FenceFetchPointMessage
 }
 
 function decode_AHRS(p: Uint8Array): AhrsMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AHRS',
+    _type: 'AHRS',
     omegaIx: v.getFloat32(0, true),
     omegaIy: v.getFloat32(4, true),
     omegaIz: v.getFloat32(8, true),
@@ -7830,13 +8517,14 @@ function decode_AHRS(p: Uint8Array): AhrsMessage {
     renorm_val: v.getFloat32(16, true),
     error_rp: v.getFloat32(20, true),
     error_yaw: v.getFloat32(24, true),
-  }
+  }) as AhrsMessage
 }
 
 function decode_SIMSTATE(p: Uint8Array): SimstateMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SIMSTATE',
+    _type: 'SIMSTATE',
     roll: v.getFloat32(0, true),
     pitch: v.getFloat32(4, true),
     yaw: v.getFloat32(8, true),
@@ -7848,22 +8536,24 @@ function decode_SIMSTATE(p: Uint8Array): SimstateMessage {
     zgyro: v.getFloat32(32, true),
     lat: v.getInt32(36, true),
     lng: v.getInt32(40, true),
-  }
+  }) as SimstateMessage
 }
 
 function decode_HWSTATUS(p: Uint8Array): HwstatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HWSTATUS',
+    _type: 'HWSTATUS',
     Vcc: v.getUint16(0, true),
     I2Cerr: v.getUint8(2),
-  }
+  }) as HwstatusMessage
 }
 
 function decode_RADIO(p: Uint8Array): RadioMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RADIO',
+    _type: 'RADIO',
     rxerrors: v.getUint16(0, true),
     fixed: v.getUint16(2, true),
     rssi: v.getUint8(4),
@@ -7871,13 +8561,14 @@ function decode_RADIO(p: Uint8Array): RadioMessage {
     txbuf: v.getUint8(6),
     noise: v.getUint8(7),
     remnoise: v.getUint8(8),
-  }
+  }) as RadioMessage
 }
 
 function decode_LIMITS_STATUS(p: Uint8Array): LimitsStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LIMITS_STATUS',
+    _type: 'LIMITS_STATUS',
     last_trigger: v.getUint32(0, true),
     last_action: v.getUint32(4, true),
     last_recovery: v.getUint32(8, true),
@@ -7887,72 +8578,79 @@ function decode_LIMITS_STATUS(p: Uint8Array): LimitsStatusMessage {
     mods_enabled: v.getUint8(19) as LimitModule,
     mods_required: v.getUint8(20) as LimitModule,
     mods_triggered: v.getUint8(21) as LimitModule,
-  }
+  }) as LimitsStatusMessage
 }
 
 function decode_WIND(p: Uint8Array): WindMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'WIND',
+    _type: 'WIND',
     direction: v.getFloat32(0, true),
     speed: v.getFloat32(4, true),
     speed_z: v.getFloat32(8, true),
-  }
+  }) as WindMessage
 }
 
 function decode_DATA16(p: Uint8Array): Data16Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DATA16',
+    _type: 'DATA16',
     type: v.getUint8(0),
     len: v.getUint8(1),
     data: p.slice(2, 18),
-  }
+  }) as Data16Message
 }
 
 function decode_DATA32(p: Uint8Array): Data32Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DATA32',
+    _type: 'DATA32',
     type: v.getUint8(0),
     len: v.getUint8(1),
     data: p.slice(2, 34),
-  }
+  }) as Data32Message
 }
 
 function decode_DATA64(p: Uint8Array): Data64Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DATA64',
+    _type: 'DATA64',
     type: v.getUint8(0),
     len: v.getUint8(1),
     data: p.slice(2, 66),
-  }
+  }) as Data64Message
 }
 
 function decode_DATA96(p: Uint8Array): Data96Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DATA96',
+    _type: 'DATA96',
     type: v.getUint8(0),
     len: v.getUint8(1),
     data: p.slice(2, 98),
-  }
+  }) as Data96Message
 }
 
 function decode_RANGEFINDER(p: Uint8Array): RangefinderMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RANGEFINDER',
+    _type: 'RANGEFINDER',
     distance: v.getFloat32(0, true),
     voltage: v.getFloat32(4, true),
-  }
+  }) as RangefinderMessage
 }
 
 function decode_AIRSPEED_AUTOCAL(p: Uint8Array): AirspeedAutocalMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AIRSPEED_AUTOCAL',
+    _type: 'AIRSPEED_AUTOCAL',
     vx: v.getFloat32(0, true),
     vy: v.getFloat32(4, true),
     vz: v.getFloat32(8, true),
@@ -7965,13 +8663,14 @@ function decode_AIRSPEED_AUTOCAL(p: Uint8Array): AirspeedAutocalMessage {
     Pax: v.getFloat32(36, true),
     Pby: v.getFloat32(40, true),
     Pcz: v.getFloat32(44, true),
-  }
+  }) as AirspeedAutocalMessage
 }
 
 function decode_RALLY_POINT(p: Uint8Array): RallyPointMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RALLY_POINT',
+    _type: 'RALLY_POINT',
     lat: v.getInt32(0, true),
     lng: v.getInt32(4, true),
     alt: v.getInt16(8, true),
@@ -7982,49 +8681,53 @@ function decode_RALLY_POINT(p: Uint8Array): RallyPointMessage {
     idx: v.getUint8(16),
     count: v.getUint8(17),
     flags: v.getUint8(18) as RallyFlags,
-  }
+  }) as RallyPointMessage
 }
 
 function decode_RALLY_FETCH_POINT(p: Uint8Array): RallyFetchPointMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RALLY_FETCH_POINT',
+    _type: 'RALLY_FETCH_POINT',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     idx: v.getUint8(2),
-  }
+  }) as RallyFetchPointMessage
 }
 
 function decode_COMPASSMOT_STATUS(p: Uint8Array): CompassmotStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'COMPASSMOT_STATUS',
+    _type: 'COMPASSMOT_STATUS',
     current: v.getFloat32(0, true),
     CompensationX: v.getFloat32(4, true),
     CompensationY: v.getFloat32(8, true),
     CompensationZ: v.getFloat32(12, true),
     throttle: v.getUint16(16, true),
     interference: v.getUint16(18, true),
-  }
+  }) as CompassmotStatusMessage
 }
 
 function decode_AHRS2(p: Uint8Array): Ahrs2Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AHRS2',
+    _type: 'AHRS2',
     roll: v.getFloat32(0, true),
     pitch: v.getFloat32(4, true),
     yaw: v.getFloat32(8, true),
     altitude: v.getFloat32(12, true),
     lat: v.getInt32(16, true),
     lng: v.getInt32(20, true),
-  }
+  }) as Ahrs2Message
 }
 
 function decode_CAMERA_STATUS(p: Uint8Array): CameraStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAMERA_STATUS',
+    _type: 'CAMERA_STATUS',
     time_usec: readU64(v, 0),
     p1: v.getFloat32(8, true),
     p2: v.getFloat32(12, true),
@@ -8034,13 +8737,14 @@ function decode_CAMERA_STATUS(p: Uint8Array): CameraStatusMessage {
     target_system: v.getUint8(26),
     cam_idx: v.getUint8(27),
     event_id: v.getUint8(28) as CameraStatusTypes,
-  }
+  }) as CameraStatusMessage
 }
 
 function decode_CAMERA_FEEDBACK(p: Uint8Array): CameraFeedbackMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAMERA_FEEDBACK',
+    _type: 'CAMERA_FEEDBACK',
     time_usec: readU64(v, 0),
     lat: v.getInt32(8, true),
     lng: v.getInt32(12, true),
@@ -8055,22 +8759,24 @@ function decode_CAMERA_FEEDBACK(p: Uint8Array): CameraFeedbackMessage {
     cam_idx: v.getUint8(43),
     flags: v.getUint8(44) as CameraFeedbackFlags,
     completed_captures: v.getUint16(45, true),
-  }
+  }) as CameraFeedbackMessage
 }
 
 function decode_BATTERY2(p: Uint8Array): Battery2Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'BATTERY2',
+    _type: 'BATTERY2',
     voltage: v.getUint16(0, true),
     current_battery: v.getInt16(2, true),
-  }
+  }) as Battery2Message
 }
 
 function decode_AHRS3(p: Uint8Array): Ahrs3Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AHRS3',
+    _type: 'AHRS3',
     roll: v.getFloat32(0, true),
     pitch: v.getFloat32(4, true),
     yaw: v.getFloat32(8, true),
@@ -8081,57 +8787,62 @@ function decode_AHRS3(p: Uint8Array): Ahrs3Message {
     v2: v.getFloat32(28, true),
     v3: v.getFloat32(32, true),
     v4: v.getFloat32(36, true),
-  }
+  }) as Ahrs3Message
 }
 
 function decode_AUTOPILOT_VERSION_REQUEST(p: Uint8Array): AutopilotVersionRequestMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AUTOPILOT_VERSION_REQUEST',
+    _type: 'AUTOPILOT_VERSION_REQUEST',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
-  }
+  }) as AutopilotVersionRequestMessage
 }
 
 function decode_REMOTE_LOG_DATA_BLOCK(p: Uint8Array): RemoteLogDataBlockMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'REMOTE_LOG_DATA_BLOCK',
+    _type: 'REMOTE_LOG_DATA_BLOCK',
     seqno: v.getUint32(0, true) as MavRemoteLogDataBlockCommands,
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
     data: p.slice(6, 206),
-  }
+  }) as RemoteLogDataBlockMessage
 }
 
 function decode_REMOTE_LOG_BLOCK_STATUS(p: Uint8Array): RemoteLogBlockStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'REMOTE_LOG_BLOCK_STATUS',
+    _type: 'REMOTE_LOG_BLOCK_STATUS',
     seqno: v.getUint32(0, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
     status: v.getUint8(6) as MavRemoteLogDataBlockStatuses,
-  }
+  }) as RemoteLogBlockStatusMessage
 }
 
 function decode_LED_CONTROL(p: Uint8Array): LedControlMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LED_CONTROL',
+    _type: 'LED_CONTROL',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     instance: v.getUint8(2),
     pattern: v.getUint8(3),
     custom_len: v.getUint8(4),
     custom_bytes: p.slice(5, 29),
-  }
+  }) as LedControlMessage
 }
 
 function decode_MAG_CAL_PROGRESS(p: Uint8Array): MagCalProgressMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MAG_CAL_PROGRESS',
+    _type: 'MAG_CAL_PROGRESS',
     direction_x: v.getFloat32(0, true),
     direction_y: v.getFloat32(4, true),
     direction_z: v.getFloat32(8, true),
@@ -8141,13 +8852,14 @@ function decode_MAG_CAL_PROGRESS(p: Uint8Array): MagCalProgressMessage {
     attempt: v.getUint8(15),
     completion_pct: v.getUint8(16),
     completion_mask: p.slice(17, 27),
-  }
+  }) as MagCalProgressMessage
 }
 
 function decode_EKF_STATUS_REPORT(p: Uint8Array): EkfStatusReportMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'EKF_STATUS_REPORT',
+    _type: 'EKF_STATUS_REPORT',
     velocity_variance: v.getFloat32(0, true),
     pos_horiz_variance: v.getFloat32(4, true),
     pos_vert_variance: v.getFloat32(8, true),
@@ -8155,13 +8867,14 @@ function decode_EKF_STATUS_REPORT(p: Uint8Array): EkfStatusReportMessage {
     terrain_alt_variance: v.getFloat32(16, true),
     flags: v.getUint16(20, true) as EkfStatusFlags,
     airspeed_variance: v.getFloat32(22, true),
-  }
+  }) as EkfStatusReportMessage
 }
 
 function decode_PID_TUNING(p: Uint8Array): PidTuningMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PID_TUNING',
+    _type: 'PID_TUNING',
     desired: v.getFloat32(0, true),
     achieved: v.getFloat32(4, true),
     FF: v.getFloat32(8, true),
@@ -8171,13 +8884,14 @@ function decode_PID_TUNING(p: Uint8Array): PidTuningMessage {
     axis: v.getUint8(24) as PidTuningAxis,
     SRate: v.getFloat32(25, true),
     PDmod: v.getFloat32(29, true),
-  }
+  }) as PidTuningMessage
 }
 
 function decode_DEEPSTALL(p: Uint8Array): DeepstallMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DEEPSTALL',
+    _type: 'DEEPSTALL',
     landing_lat: v.getInt32(0, true),
     landing_lon: v.getInt32(4, true),
     path_lat: v.getInt32(8, true),
@@ -8188,13 +8902,14 @@ function decode_DEEPSTALL(p: Uint8Array): DeepstallMessage {
     expected_travel_distance: v.getFloat32(28, true),
     cross_track_error: v.getFloat32(32, true),
     stage: v.getUint8(36) as DeepstallStage,
-  }
+  }) as DeepstallMessage
 }
 
 function decode_GIMBAL_REPORT(p: Uint8Array): GimbalReportMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GIMBAL_REPORT',
+    _type: 'GIMBAL_REPORT',
     delta_time: v.getFloat32(0, true),
     delta_angle_x: v.getFloat32(4, true),
     delta_angle_y: v.getFloat32(8, true),
@@ -8207,96 +8922,105 @@ function decode_GIMBAL_REPORT(p: Uint8Array): GimbalReportMessage {
     joint_az: v.getFloat32(36, true),
     target_system: v.getUint8(40),
     target_component: v.getUint8(41),
-  }
+  }) as GimbalReportMessage
 }
 
 function decode_GIMBAL_CONTROL(p: Uint8Array): GimbalControlMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GIMBAL_CONTROL',
+    _type: 'GIMBAL_CONTROL',
     demanded_rate_x: v.getFloat32(0, true),
     demanded_rate_y: v.getFloat32(4, true),
     demanded_rate_z: v.getFloat32(8, true),
     target_system: v.getUint8(12),
     target_component: v.getUint8(13),
-  }
+  }) as GimbalControlMessage
 }
 
 function decode_GIMBAL_TORQUE_CMD_REPORT(p: Uint8Array): GimbalTorqueCmdReportMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GIMBAL_TORQUE_CMD_REPORT',
+    _type: 'GIMBAL_TORQUE_CMD_REPORT',
     rl_torque_cmd: v.getInt16(0, true),
     el_torque_cmd: v.getInt16(2, true),
     az_torque_cmd: v.getInt16(4, true),
     target_system: v.getUint8(6),
     target_component: v.getUint8(7),
-  }
+  }) as GimbalTorqueCmdReportMessage
 }
 
 function decode_GOPRO_HEARTBEAT(p: Uint8Array): GoproHeartbeatMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GOPRO_HEARTBEAT',
+    _type: 'GOPRO_HEARTBEAT',
     status: v.getUint8(0) as GoproHeartbeatStatus,
     capture_mode: v.getUint8(1) as GoproCaptureMode,
     flags: v.getUint8(2) as GoproHeartbeatFlags,
-  }
+  }) as GoproHeartbeatMessage
 }
 
 function decode_GOPRO_GET_REQUEST(p: Uint8Array): GoproGetRequestMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GOPRO_GET_REQUEST',
+    _type: 'GOPRO_GET_REQUEST',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     cmd_id: v.getUint8(2) as GoproCommand,
-  }
+  }) as GoproGetRequestMessage
 }
 
 function decode_GOPRO_GET_RESPONSE(p: Uint8Array): GoproGetResponseMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GOPRO_GET_RESPONSE',
+    _type: 'GOPRO_GET_RESPONSE',
     cmd_id: v.getUint8(0) as GoproCommand,
     status: v.getUint8(1) as GoproRequestStatus,
     value: p.slice(2, 6),
-  }
+  }) as GoproGetResponseMessage
 }
 
 function decode_GOPRO_SET_REQUEST(p: Uint8Array): GoproSetRequestMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GOPRO_SET_REQUEST',
+    _type: 'GOPRO_SET_REQUEST',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     cmd_id: v.getUint8(2) as GoproCommand,
     value: p.slice(3, 7),
-  }
+  }) as GoproSetRequestMessage
 }
 
 function decode_GOPRO_SET_RESPONSE(p: Uint8Array): GoproSetResponseMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GOPRO_SET_RESPONSE',
+    _type: 'GOPRO_SET_RESPONSE',
     cmd_id: v.getUint8(0) as GoproCommand,
     status: v.getUint8(1) as GoproRequestStatus,
-  }
+  }) as GoproSetResponseMessage
 }
 
 function decode_RPM(p: Uint8Array): RpmMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RPM',
+    _type: 'RPM',
     rpm1: v.getFloat32(0, true),
     rpm2: v.getFloat32(4, true),
-  }
+  }) as RpmMessage
 }
 
 function decode_DEVICE_OP_READ(p: Uint8Array): DeviceOpReadMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DEVICE_OP_READ',
+    _type: 'DEVICE_OP_READ',
     request_id: v.getUint32(0, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
@@ -8307,26 +9031,28 @@ function decode_DEVICE_OP_READ(p: Uint8Array): DeviceOpReadMessage {
     regstart: v.getUint8(49),
     count: v.getUint8(50),
     bank: v.getUint8(51),
-  }
+  }) as DeviceOpReadMessage
 }
 
 function decode_DEVICE_OP_READ_REPLY(p: Uint8Array): DeviceOpReadReplyMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DEVICE_OP_READ_REPLY',
+    _type: 'DEVICE_OP_READ_REPLY',
     request_id: v.getUint32(0, true),
     result: v.getUint8(4),
     regstart: v.getUint8(5),
     count: v.getUint8(6),
     data: p.slice(7, 135),
     bank: v.getUint8(135),
-  }
+  }) as DeviceOpReadReplyMessage
 }
 
 function decode_DEVICE_OP_WRITE(p: Uint8Array): DeviceOpWriteMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DEVICE_OP_WRITE',
+    _type: 'DEVICE_OP_WRITE',
     request_id: v.getUint32(0, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
@@ -8338,22 +9064,24 @@ function decode_DEVICE_OP_WRITE(p: Uint8Array): DeviceOpWriteMessage {
     count: v.getUint8(50),
     data: p.slice(51, 179),
     bank: v.getUint8(179),
-  }
+  }) as DeviceOpWriteMessage
 }
 
 function decode_DEVICE_OP_WRITE_REPLY(p: Uint8Array): DeviceOpWriteReplyMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DEVICE_OP_WRITE_REPLY',
+    _type: 'DEVICE_OP_WRITE_REPLY',
     request_id: v.getUint32(0, true),
     result: v.getUint8(4),
-  }
+  }) as DeviceOpWriteReplyMessage
 }
 
 function decode_SECURE_COMMAND(p: Uint8Array): SecureCommandMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SECURE_COMMAND',
+    _type: 'SECURE_COMMAND',
     sequence: v.getUint32(0, true),
     operation: v.getUint32(4, true) as SecureCommandOp,
     target_system: v.getUint8(8),
@@ -8361,25 +9089,27 @@ function decode_SECURE_COMMAND(p: Uint8Array): SecureCommandMessage {
     data_length: v.getUint8(10),
     sig_length: v.getUint8(11),
     data: p.slice(12, 232),
-  }
+  }) as SecureCommandMessage
 }
 
 function decode_SECURE_COMMAND_REPLY(p: Uint8Array): SecureCommandReplyMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SECURE_COMMAND_REPLY',
+    _type: 'SECURE_COMMAND_REPLY',
     sequence: v.getUint32(0, true),
     operation: v.getUint32(4, true) as SecureCommandOp,
     result: v.getUint8(8) as MavResult,
     data_length: v.getUint8(9),
     data: p.slice(10, 230),
-  }
+  }) as SecureCommandReplyMessage
 }
 
 function decode_ADAP_TUNING(p: Uint8Array): AdapTuningMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ADAP_TUNING',
+    _type: 'ADAP_TUNING',
     desired: v.getFloat32(0, true),
     achieved: v.getFloat32(4, true),
     error: v.getFloat32(8, true),
@@ -8393,74 +9123,80 @@ function decode_ADAP_TUNING(p: Uint8Array): AdapTuningMessage {
     f_dot: v.getFloat32(40, true),
     u: v.getFloat32(44, true),
     axis: v.getUint8(48) as PidTuningAxis,
-  }
+  }) as AdapTuningMessage
 }
 
 function decode_VISION_POSITION_DELTA(p: Uint8Array): VisionPositionDeltaMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'VISION_POSITION_DELTA',
+    _type: 'VISION_POSITION_DELTA',
     time_usec: readU64(v, 0),
     time_delta_usec: readU64(v, 8),
     angle_delta: [v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true)],
     position_delta: [v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true)],
     confidence: v.getFloat32(40, true),
-  }
+  }) as VisionPositionDeltaMessage
 }
 
 function decode_AOA_SSA(p: Uint8Array): AoaSsaMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AOA_SSA',
+    _type: 'AOA_SSA',
     time_usec: readU64(v, 0),
     AOA: v.getFloat32(8, true),
     SSA: v.getFloat32(12, true),
-  }
+  }) as AoaSsaMessage
 }
 
 function decode_ESC_TELEMETRY_1_TO_4(p: Uint8Array): EscTelemetry1To4Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ESC_TELEMETRY_1_TO_4',
+    _type: 'ESC_TELEMETRY_1_TO_4',
     voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
     current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
     totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
     rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
     count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
     temperature: p.slice(40, 44),
-  }
+  }) as EscTelemetry1To4Message
 }
 
 function decode_ESC_TELEMETRY_5_TO_8(p: Uint8Array): EscTelemetry5To8Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ESC_TELEMETRY_5_TO_8',
+    _type: 'ESC_TELEMETRY_5_TO_8',
     voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
     current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
     totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
     rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
     count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
     temperature: p.slice(40, 44),
-  }
+  }) as EscTelemetry5To8Message
 }
 
 function decode_ESC_TELEMETRY_9_TO_12(p: Uint8Array): EscTelemetry9To12Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ESC_TELEMETRY_9_TO_12',
+    _type: 'ESC_TELEMETRY_9_TO_12',
     voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
     current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
     totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
     rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
     count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
     temperature: p.slice(40, 44),
-  }
+  }) as EscTelemetry9To12Message
 }
 
 function decode_OSD_PARAM_CONFIG(p: Uint8Array): OsdParamConfigMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OSD_PARAM_CONFIG',
+    _type: 'OSD_PARAM_CONFIG',
     request_id: v.getUint32(0, true),
     min_value: v.getFloat32(4, true),
     max_value: v.getFloat32(8, true),
@@ -8471,34 +9207,37 @@ function decode_OSD_PARAM_CONFIG(p: Uint8Array): OsdParamConfigMessage {
     osd_index: v.getUint8(19),
     param_id: decodeStr(p, 20, 16),
     config_type: v.getUint8(36) as OsdParamConfigType,
-  }
+  }) as OsdParamConfigMessage
 }
 
 function decode_OSD_PARAM_CONFIG_REPLY(p: Uint8Array): OsdParamConfigReplyMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OSD_PARAM_CONFIG_REPLY',
+    _type: 'OSD_PARAM_CONFIG_REPLY',
     request_id: v.getUint32(0, true),
     result: v.getUint8(4) as OsdParamConfigError,
-  }
+  }) as OsdParamConfigReplyMessage
 }
 
 function decode_OSD_PARAM_SHOW_CONFIG(p: Uint8Array): OsdParamShowConfigMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OSD_PARAM_SHOW_CONFIG',
+    _type: 'OSD_PARAM_SHOW_CONFIG',
     request_id: v.getUint32(0, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
     osd_screen: v.getUint8(6),
     osd_index: v.getUint8(7),
-  }
+  }) as OsdParamShowConfigMessage
 }
 
 function decode_OSD_PARAM_SHOW_CONFIG_REPLY(p: Uint8Array): OsdParamShowConfigReplyMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OSD_PARAM_SHOW_CONFIG_REPLY',
+    _type: 'OSD_PARAM_SHOW_CONFIG_REPLY',
     request_id: v.getUint32(0, true),
     min_value: v.getFloat32(4, true),
     max_value: v.getFloat32(8, true),
@@ -8506,13 +9245,14 @@ function decode_OSD_PARAM_SHOW_CONFIG_REPLY(p: Uint8Array): OsdParamShowConfigRe
     result: v.getUint8(16) as OsdParamConfigError,
     param_id: decodeStr(p, 17, 16),
     config_type: v.getUint8(33) as OsdParamConfigType,
-  }
+  }) as OsdParamShowConfigReplyMessage
 }
 
 function decode_OBSTACLE_DISTANCE_3D(p: Uint8Array): ObstacleDistance3dMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OBSTACLE_DISTANCE_3D',
+    _type: 'OBSTACLE_DISTANCE_3D',
     time_boot_ms: v.getUint32(0, true),
     x: v.getFloat32(4, true),
     y: v.getFloat32(8, true),
@@ -8522,13 +9262,14 @@ function decode_OBSTACLE_DISTANCE_3D(p: Uint8Array): ObstacleDistance3dMessage {
     obstacle_id: v.getUint16(24, true),
     sensor_type: v.getUint8(26) as MavDistanceSensor,
     frame: v.getUint8(27) as MavFrame,
-  }
+  }) as ObstacleDistance3dMessage
 }
 
 function decode_WATER_DEPTH(p: Uint8Array): WaterDepthMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'WATER_DEPTH',
+    _type: 'WATER_DEPTH',
     time_boot_ms: v.getUint32(0, true),
     lat: v.getInt32(4, true),
     lng: v.getInt32(8, true),
@@ -8540,100 +9281,108 @@ function decode_WATER_DEPTH(p: Uint8Array): WaterDepthMessage {
     temperature: v.getFloat32(32, true),
     id: v.getUint8(36),
     healthy: v.getUint8(37),
-  }
+  }) as WaterDepthMessage
 }
 
 function decode_MCU_STATUS(p: Uint8Array): McuStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MCU_STATUS',
+    _type: 'MCU_STATUS',
     MCU_temperature: v.getInt16(0, true),
     MCU_voltage: v.getUint16(2, true),
     MCU_voltage_min: v.getUint16(4, true),
     MCU_voltage_max: v.getUint16(6, true),
     id: v.getUint8(8),
-  }
+  }) as McuStatusMessage
 }
 
 function decode_ESC_TELEMETRY_13_TO_16(p: Uint8Array): EscTelemetry13To16Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ESC_TELEMETRY_13_TO_16',
+    _type: 'ESC_TELEMETRY_13_TO_16',
     voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
     current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
     totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
     rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
     count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
     temperature: p.slice(40, 44),
-  }
+  }) as EscTelemetry13To16Message
 }
 
 function decode_ESC_TELEMETRY_17_TO_20(p: Uint8Array): EscTelemetry17To20Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ESC_TELEMETRY_17_TO_20',
+    _type: 'ESC_TELEMETRY_17_TO_20',
     voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
     current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
     totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
     rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
     count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
     temperature: p.slice(40, 44),
-  }
+  }) as EscTelemetry17To20Message
 }
 
 function decode_ESC_TELEMETRY_21_TO_24(p: Uint8Array): EscTelemetry21To24Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ESC_TELEMETRY_21_TO_24',
+    _type: 'ESC_TELEMETRY_21_TO_24',
     voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
     current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
     totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
     rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
     count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
     temperature: p.slice(40, 44),
-  }
+  }) as EscTelemetry21To24Message
 }
 
 function decode_ESC_TELEMETRY_25_TO_28(p: Uint8Array): EscTelemetry25To28Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ESC_TELEMETRY_25_TO_28',
+    _type: 'ESC_TELEMETRY_25_TO_28',
     voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
     current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
     totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
     rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
     count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
     temperature: p.slice(40, 44),
-  }
+  }) as EscTelemetry25To28Message
 }
 
 function decode_ESC_TELEMETRY_29_TO_32(p: Uint8Array): EscTelemetry29To32Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ESC_TELEMETRY_29_TO_32',
+    _type: 'ESC_TELEMETRY_29_TO_32',
     voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
     current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
     totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
     rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
     count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
     temperature: p.slice(40, 44),
-  }
+  }) as EscTelemetry29To32Message
 }
 
 function decode_NAMED_VALUE_STRING(p: Uint8Array): NamedValueStringMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'NAMED_VALUE_STRING',
+    _type: 'NAMED_VALUE_STRING',
     time_boot_ms: v.getUint32(0, true),
     name: decodeStr(p, 4, 10),
     value: decodeStr(p, 14, 64),
-  }
+  }) as NamedValueStringMessage
 }
 
 function decode_SYS_STATUS(p: Uint8Array): SysStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SYS_STATUS',
+    _type: 'SYS_STATUS',
     onboard_control_sensors_present: v.getUint32(0, true) as MavSysStatusSensor,
     onboard_control_sensors_enabled: v.getUint32(4, true) as MavSysStatusSensor,
     onboard_control_sensors_health: v.getUint32(8, true) as MavSysStatusSensor,
@@ -8650,116 +9399,127 @@ function decode_SYS_STATUS(p: Uint8Array): SysStatusMessage {
     onboard_control_sensors_present_extended: v.getUint32(31, true) as MavSysStatusSensorExtended,
     onboard_control_sensors_enabled_extended: v.getUint32(35, true) as MavSysStatusSensorExtended,
     onboard_control_sensors_health_extended: v.getUint32(39, true) as MavSysStatusSensorExtended,
-  }
+  }) as SysStatusMessage
 }
 
 function decode_SYSTEM_TIME(p: Uint8Array): SystemTimeMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SYSTEM_TIME',
+    _type: 'SYSTEM_TIME',
     time_unix_usec: readU64(v, 0),
     time_boot_ms: v.getUint32(8, true),
-  }
+  }) as SystemTimeMessage
 }
 
 function decode_PING(p: Uint8Array): PingMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PING',
+    _type: 'PING',
     time_usec: readU64(v, 0),
     seq: v.getUint32(8, true),
     target_system: v.getUint8(12),
     target_component: v.getUint8(13),
-  }
+  }) as PingMessage
 }
 
 function decode_CHANGE_OPERATOR_CONTROL(p: Uint8Array): ChangeOperatorControlMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CHANGE_OPERATOR_CONTROL',
+    _type: 'CHANGE_OPERATOR_CONTROL',
     target_system: v.getUint8(0),
     control_request: v.getUint8(1),
     version: v.getUint8(2),
     passkey: decodeStr(p, 3, 25),
-  }
+  }) as ChangeOperatorControlMessage
 }
 
 function decode_CHANGE_OPERATOR_CONTROL_ACK(p: Uint8Array): ChangeOperatorControlAckMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CHANGE_OPERATOR_CONTROL_ACK',
+    _type: 'CHANGE_OPERATOR_CONTROL_ACK',
     gcs_system_id: v.getUint8(0),
     control_request: v.getUint8(1),
     ack: v.getUint8(2),
-  }
+  }) as ChangeOperatorControlAckMessage
 }
 
 function decode_AUTH_KEY(p: Uint8Array): AuthKeyMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AUTH_KEY',
+    _type: 'AUTH_KEY',
     key: decodeStr(p, 0, 32),
-  }
+  }) as AuthKeyMessage
 }
 
 function decode_SET_MODE(p: Uint8Array): SetModeMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SET_MODE',
+    _type: 'SET_MODE',
     custom_mode: v.getUint32(0, true),
     target_system: v.getUint8(4),
     base_mode: v.getUint8(5) as MavMode,
-  }
+  }) as SetModeMessage
 }
 
 function decode_PARAM_REQUEST_READ(p: Uint8Array): ParamRequestReadMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PARAM_REQUEST_READ',
+    _type: 'PARAM_REQUEST_READ',
     param_index: v.getInt16(0, true),
     target_system: v.getUint8(2),
     target_component: v.getUint8(3),
     param_id: decodeStr(p, 4, 16),
-  }
+  }) as ParamRequestReadMessage
 }
 
 function decode_PARAM_REQUEST_LIST(p: Uint8Array): ParamRequestListMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PARAM_REQUEST_LIST',
+    _type: 'PARAM_REQUEST_LIST',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
-  }
+  }) as ParamRequestListMessage
 }
 
 function decode_PARAM_VALUE(p: Uint8Array): ParamValueMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PARAM_VALUE',
+    _type: 'PARAM_VALUE',
     param_value: v.getFloat32(0, true),
     param_count: v.getUint16(4, true),
     param_index: v.getUint16(6, true),
     param_id: decodeStr(p, 8, 16),
     param_type: v.getUint8(24) as MavParamType,
-  }
+  }) as ParamValueMessage
 }
 
 function decode_PARAM_SET(p: Uint8Array): ParamSetMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PARAM_SET',
+    _type: 'PARAM_SET',
     param_value: v.getFloat32(0, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
     param_id: decodeStr(p, 6, 16),
     param_type: v.getUint8(22) as MavParamType,
-  }
+  }) as ParamSetMessage
 }
 
 function decode_GPS_RAW_INT(p: Uint8Array): GpsRawIntMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GPS_RAW_INT',
+    _type: 'GPS_RAW_INT',
     time_usec: readU64(v, 0),
     lat: v.getInt32(8, true),
     lon: v.getInt32(12, true),
@@ -8776,26 +9536,28 @@ function decode_GPS_RAW_INT(p: Uint8Array): GpsRawIntMessage {
     vel_acc: v.getUint32(42, true),
     hdg_acc: v.getUint32(46, true),
     yaw: v.getUint16(50, true),
-  }
+  }) as GpsRawIntMessage
 }
 
 function decode_GPS_STATUS(p: Uint8Array): GpsStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GPS_STATUS',
+    _type: 'GPS_STATUS',
     satellites_visible: v.getUint8(0),
     satellite_prn: p.slice(1, 21),
     satellite_used: p.slice(21, 41),
     satellite_elevation: p.slice(41, 61),
     satellite_azimuth: p.slice(61, 81),
     satellite_snr: p.slice(81, 101),
-  }
+  }) as GpsStatusMessage
 }
 
 function decode_SCALED_IMU(p: Uint8Array): ScaledImuMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SCALED_IMU',
+    _type: 'SCALED_IMU',
     time_boot_ms: v.getUint32(0, true),
     xacc: v.getInt16(4, true),
     yacc: v.getInt16(6, true),
@@ -8807,13 +9569,14 @@ function decode_SCALED_IMU(p: Uint8Array): ScaledImuMessage {
     ymag: v.getInt16(18, true),
     zmag: v.getInt16(20, true),
     temperature: v.getInt16(22, true),
-  }
+  }) as ScaledImuMessage
 }
 
 function decode_RAW_IMU(p: Uint8Array): RawImuMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RAW_IMU',
+    _type: 'RAW_IMU',
     time_usec: readU64(v, 0),
     xacc: v.getInt16(8, true),
     yacc: v.getInt16(10, true),
@@ -8826,37 +9589,40 @@ function decode_RAW_IMU(p: Uint8Array): RawImuMessage {
     zmag: v.getInt16(24, true),
     id: v.getUint8(26),
     temperature: v.getInt16(27, true),
-  }
+  }) as RawImuMessage
 }
 
 function decode_RAW_PRESSURE(p: Uint8Array): RawPressureMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RAW_PRESSURE',
+    _type: 'RAW_PRESSURE',
     time_usec: readU64(v, 0),
     press_abs: v.getInt16(8, true),
     press_diff1: v.getInt16(10, true),
     press_diff2: v.getInt16(12, true),
     temperature: v.getInt16(14, true),
-  }
+  }) as RawPressureMessage
 }
 
 function decode_SCALED_PRESSURE(p: Uint8Array): ScaledPressureMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SCALED_PRESSURE',
+    _type: 'SCALED_PRESSURE',
     time_boot_ms: v.getUint32(0, true),
     press_abs: v.getFloat32(4, true),
     press_diff: v.getFloat32(8, true),
     temperature: v.getInt16(12, true),
     temperature_press_diff: v.getInt16(14, true),
-  }
+  }) as ScaledPressureMessage
 }
 
 function decode_ATTITUDE(p: Uint8Array): AttitudeMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ATTITUDE',
+    _type: 'ATTITUDE',
     time_boot_ms: v.getUint32(0, true),
     roll: v.getFloat32(4, true),
     pitch: v.getFloat32(8, true),
@@ -8864,13 +9630,14 @@ function decode_ATTITUDE(p: Uint8Array): AttitudeMessage {
     rollspeed: v.getFloat32(16, true),
     pitchspeed: v.getFloat32(20, true),
     yawspeed: v.getFloat32(24, true),
-  }
+  }) as AttitudeMessage
 }
 
 function decode_ATTITUDE_QUATERNION(p: Uint8Array): AttitudeQuaternionMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ATTITUDE_QUATERNION',
+    _type: 'ATTITUDE_QUATERNION',
     time_boot_ms: v.getUint32(0, true),
     q1: v.getFloat32(4, true),
     q2: v.getFloat32(8, true),
@@ -8880,13 +9647,14 @@ function decode_ATTITUDE_QUATERNION(p: Uint8Array): AttitudeQuaternionMessage {
     pitchspeed: v.getFloat32(24, true),
     yawspeed: v.getFloat32(28, true),
     repr_offset_q: [v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true)],
-  }
+  }) as AttitudeQuaternionMessage
 }
 
 function decode_LOCAL_POSITION_NED(p: Uint8Array): LocalPositionNedMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOCAL_POSITION_NED',
+    _type: 'LOCAL_POSITION_NED',
     time_boot_ms: v.getUint32(0, true),
     x: v.getFloat32(4, true),
     y: v.getFloat32(8, true),
@@ -8894,13 +9662,14 @@ function decode_LOCAL_POSITION_NED(p: Uint8Array): LocalPositionNedMessage {
     vx: v.getFloat32(16, true),
     vy: v.getFloat32(20, true),
     vz: v.getFloat32(24, true),
-  }
+  }) as LocalPositionNedMessage
 }
 
 function decode_RC_CHANNELS_SCALED(p: Uint8Array): RcChannelsScaledMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RC_CHANNELS_SCALED',
+    _type: 'RC_CHANNELS_SCALED',
     time_boot_ms: v.getUint32(0, true),
     chan1_scaled: v.getInt16(4, true),
     chan2_scaled: v.getInt16(6, true),
@@ -8912,13 +9681,14 @@ function decode_RC_CHANNELS_SCALED(p: Uint8Array): RcChannelsScaledMessage {
     chan8_scaled: v.getInt16(18, true),
     port: v.getUint8(20),
     rssi: v.getUint8(21),
-  }
+  }) as RcChannelsScaledMessage
 }
 
 function decode_RC_CHANNELS_RAW(p: Uint8Array): RcChannelsRawMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RC_CHANNELS_RAW',
+    _type: 'RC_CHANNELS_RAW',
     time_boot_ms: v.getUint32(0, true),
     chan1_raw: v.getUint16(4, true),
     chan2_raw: v.getUint16(6, true),
@@ -8930,13 +9700,14 @@ function decode_RC_CHANNELS_RAW(p: Uint8Array): RcChannelsRawMessage {
     chan8_raw: v.getUint16(18, true),
     port: v.getUint8(20),
     rssi: v.getUint8(21),
-  }
+  }) as RcChannelsRawMessage
 }
 
 function decode_SERVO_OUTPUT_RAW(p: Uint8Array): ServoOutputRawMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SERVO_OUTPUT_RAW',
+    _type: 'SERVO_OUTPUT_RAW',
     time_usec: v.getUint32(0, true),
     servo1_raw: v.getUint16(4, true),
     servo2_raw: v.getUint16(6, true),
@@ -8955,37 +9726,40 @@ function decode_SERVO_OUTPUT_RAW(p: Uint8Array): ServoOutputRawMessage {
     servo14_raw: v.getUint16(31, true),
     servo15_raw: v.getUint16(33, true),
     servo16_raw: v.getUint16(35, true),
-  }
+  }) as ServoOutputRawMessage
 }
 
 function decode_MISSION_REQUEST_PARTIAL_LIST(p: Uint8Array): MissionRequestPartialListMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_REQUEST_PARTIAL_LIST',
+    _type: 'MISSION_REQUEST_PARTIAL_LIST',
     start_index: v.getInt16(0, true),
     end_index: v.getInt16(2, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
     mission_type: v.getUint8(6) as MavMissionType,
-  }
+  }) as MissionRequestPartialListMessage
 }
 
 function decode_MISSION_WRITE_PARTIAL_LIST(p: Uint8Array): MissionWritePartialListMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_WRITE_PARTIAL_LIST',
+    _type: 'MISSION_WRITE_PARTIAL_LIST',
     start_index: v.getInt16(0, true),
     end_index: v.getInt16(2, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
     mission_type: v.getUint8(6) as MavMissionType,
-  }
+  }) as MissionWritePartialListMessage
 }
 
 function decode_MISSION_ITEM(p: Uint8Array): MissionItemMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_ITEM',
+    _type: 'MISSION_ITEM',
     param1: v.getFloat32(0, true),
     param2: v.getFloat32(4, true),
     param3: v.getFloat32(8, true),
@@ -9001,118 +9775,129 @@ function decode_MISSION_ITEM(p: Uint8Array): MissionItemMessage {
     current: v.getUint8(35),
     autocontinue: v.getUint8(36),
     mission_type: v.getUint8(37) as MavMissionType,
-  }
+  }) as MissionItemMessage
 }
 
 function decode_MISSION_REQUEST(p: Uint8Array): MissionRequestMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_REQUEST',
+    _type: 'MISSION_REQUEST',
     seq: v.getUint16(0, true),
     target_system: v.getUint8(2),
     target_component: v.getUint8(3),
     mission_type: v.getUint8(4) as MavMissionType,
-  }
+  }) as MissionRequestMessage
 }
 
 function decode_MISSION_SET_CURRENT(p: Uint8Array): MissionSetCurrentMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_SET_CURRENT',
+    _type: 'MISSION_SET_CURRENT',
     seq: v.getUint16(0, true),
     target_system: v.getUint8(2),
     target_component: v.getUint8(3),
-  }
+  }) as MissionSetCurrentMessage
 }
 
 function decode_MISSION_CURRENT(p: Uint8Array): MissionCurrentMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_CURRENT',
+    _type: 'MISSION_CURRENT',
     seq: v.getUint16(0, true),
     total: v.getUint16(2, true),
     mission_state: v.getUint8(4) as MissionState,
     mission_mode: v.getUint8(5),
-  }
+  }) as MissionCurrentMessage
 }
 
 function decode_MISSION_REQUEST_LIST(p: Uint8Array): MissionRequestListMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_REQUEST_LIST',
+    _type: 'MISSION_REQUEST_LIST',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     mission_type: v.getUint8(2) as MavMissionType,
-  }
+  }) as MissionRequestListMessage
 }
 
 function decode_MISSION_COUNT(p: Uint8Array): MissionCountMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_COUNT',
+    _type: 'MISSION_COUNT',
     count: v.getUint16(0, true),
     target_system: v.getUint8(2),
     target_component: v.getUint8(3),
     mission_type: v.getUint8(4) as MavMissionType,
-  }
+  }) as MissionCountMessage
 }
 
 function decode_MISSION_CLEAR_ALL(p: Uint8Array): MissionClearAllMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_CLEAR_ALL',
+    _type: 'MISSION_CLEAR_ALL',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     mission_type: v.getUint8(2) as MavMissionType,
-  }
+  }) as MissionClearAllMessage
 }
 
 function decode_MISSION_ITEM_REACHED(p: Uint8Array): MissionItemReachedMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_ITEM_REACHED',
+    _type: 'MISSION_ITEM_REACHED',
     seq: v.getUint16(0, true),
-  }
+  }) as MissionItemReachedMessage
 }
 
 function decode_MISSION_ACK(p: Uint8Array): MissionAckMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_ACK',
+    _type: 'MISSION_ACK',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     type: v.getUint8(2) as MavMissionResult,
     mission_type: v.getUint8(3) as MavMissionType,
-  }
+  }) as MissionAckMessage
 }
 
 function decode_SET_GPS_GLOBAL_ORIGIN(p: Uint8Array): SetGpsGlobalOriginMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SET_GPS_GLOBAL_ORIGIN',
+    _type: 'SET_GPS_GLOBAL_ORIGIN',
     latitude: v.getInt32(0, true),
     longitude: v.getInt32(4, true),
     altitude: v.getInt32(8, true),
     target_system: v.getUint8(12),
     time_usec: readU64(v, 13),
-  }
+  }) as SetGpsGlobalOriginMessage
 }
 
 function decode_GPS_GLOBAL_ORIGIN(p: Uint8Array): GpsGlobalOriginMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GPS_GLOBAL_ORIGIN',
+    _type: 'GPS_GLOBAL_ORIGIN',
     latitude: v.getInt32(0, true),
     longitude: v.getInt32(4, true),
     altitude: v.getInt32(8, true),
     time_usec: readU64(v, 12),
-  }
+  }) as GpsGlobalOriginMessage
 }
 
 function decode_PARAM_MAP_RC(p: Uint8Array): ParamMapRcMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PARAM_MAP_RC',
+    _type: 'PARAM_MAP_RC',
     param_value0: v.getFloat32(0, true),
     scale: v.getFloat32(4, true),
     param_value_min: v.getFloat32(8, true),
@@ -9122,24 +9907,26 @@ function decode_PARAM_MAP_RC(p: Uint8Array): ParamMapRcMessage {
     target_component: v.getUint8(19),
     param_id: decodeStr(p, 20, 16),
     parameter_rc_channel_index: v.getUint8(36),
-  }
+  }) as ParamMapRcMessage
 }
 
 function decode_MISSION_REQUEST_INT(p: Uint8Array): MissionRequestIntMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_REQUEST_INT',
+    _type: 'MISSION_REQUEST_INT',
     seq: v.getUint16(0, true),
     target_system: v.getUint8(2),
     target_component: v.getUint8(3),
     mission_type: v.getUint8(4) as MavMissionType,
-  }
+  }) as MissionRequestIntMessage
 }
 
 function decode_SAFETY_SET_ALLOWED_AREA(p: Uint8Array): SafetySetAllowedAreaMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SAFETY_SET_ALLOWED_AREA',
+    _type: 'SAFETY_SET_ALLOWED_AREA',
     p1x: v.getFloat32(0, true),
     p1y: v.getFloat32(4, true),
     p1z: v.getFloat32(8, true),
@@ -9149,13 +9936,14 @@ function decode_SAFETY_SET_ALLOWED_AREA(p: Uint8Array): SafetySetAllowedAreaMess
     target_system: v.getUint8(24),
     target_component: v.getUint8(25),
     frame: v.getUint8(26) as MavFrame,
-  }
+  }) as SafetySetAllowedAreaMessage
 }
 
 function decode_SAFETY_ALLOWED_AREA(p: Uint8Array): SafetyAllowedAreaMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SAFETY_ALLOWED_AREA',
+    _type: 'SAFETY_ALLOWED_AREA',
     p1x: v.getFloat32(0, true),
     p1y: v.getFloat32(4, true),
     p1z: v.getFloat32(8, true),
@@ -9163,26 +9951,28 @@ function decode_SAFETY_ALLOWED_AREA(p: Uint8Array): SafetyAllowedAreaMessage {
     p2y: v.getFloat32(16, true),
     p2z: v.getFloat32(20, true),
     frame: v.getUint8(24) as MavFrame,
-  }
+  }) as SafetyAllowedAreaMessage
 }
 
 function decode_ATTITUDE_QUATERNION_COV(p: Uint8Array): AttitudeQuaternionCovMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ATTITUDE_QUATERNION_COV',
+    _type: 'ATTITUDE_QUATERNION_COV',
     time_usec: readU64(v, 0),
     q: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true)],
     rollspeed: v.getFloat32(24, true),
     pitchspeed: v.getFloat32(28, true),
     yawspeed: v.getFloat32(32, true),
     covariance: [v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true)],
-  }
+  }) as AttitudeQuaternionCovMessage
 }
 
 function decode_NAV_CONTROLLER_OUTPUT(p: Uint8Array): NavControllerOutputMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'NAV_CONTROLLER_OUTPUT',
+    _type: 'NAV_CONTROLLER_OUTPUT',
     nav_roll: v.getFloat32(0, true),
     nav_pitch: v.getFloat32(4, true),
     alt_error: v.getFloat32(8, true),
@@ -9191,13 +9981,14 @@ function decode_NAV_CONTROLLER_OUTPUT(p: Uint8Array): NavControllerOutputMessage
     nav_bearing: v.getInt16(20, true),
     target_bearing: v.getInt16(22, true),
     wp_dist: v.getUint16(24, true),
-  }
+  }) as NavControllerOutputMessage
 }
 
 function decode_GLOBAL_POSITION_INT_COV(p: Uint8Array): GlobalPositionIntCovMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GLOBAL_POSITION_INT_COV',
+    _type: 'GLOBAL_POSITION_INT_COV',
     time_usec: readU64(v, 0),
     lat: v.getInt32(8, true),
     lon: v.getInt32(12, true),
@@ -9208,13 +9999,14 @@ function decode_GLOBAL_POSITION_INT_COV(p: Uint8Array): GlobalPositionIntCovMess
     vz: v.getFloat32(32, true),
     covariance: [v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true), v.getFloat32(116, true), v.getFloat32(120, true), v.getFloat32(124, true), v.getFloat32(128, true), v.getFloat32(132, true), v.getFloat32(136, true), v.getFloat32(140, true), v.getFloat32(144, true), v.getFloat32(148, true), v.getFloat32(152, true), v.getFloat32(156, true), v.getFloat32(160, true), v.getFloat32(164, true), v.getFloat32(168, true), v.getFloat32(172, true), v.getFloat32(176, true)],
     estimator_type: v.getUint8(180) as MavEstimatorType,
-  }
+  }) as GlobalPositionIntCovMessage
 }
 
 function decode_LOCAL_POSITION_NED_COV(p: Uint8Array): LocalPositionNedCovMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOCAL_POSITION_NED_COV',
+    _type: 'LOCAL_POSITION_NED_COV',
     time_usec: readU64(v, 0),
     x: v.getFloat32(8, true),
     y: v.getFloat32(12, true),
@@ -9227,13 +10019,14 @@ function decode_LOCAL_POSITION_NED_COV(p: Uint8Array): LocalPositionNedCovMessag
     az: v.getFloat32(40, true),
     covariance: [v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true), v.getFloat32(116, true), v.getFloat32(120, true), v.getFloat32(124, true), v.getFloat32(128, true), v.getFloat32(132, true), v.getFloat32(136, true), v.getFloat32(140, true), v.getFloat32(144, true), v.getFloat32(148, true), v.getFloat32(152, true), v.getFloat32(156, true), v.getFloat32(160, true), v.getFloat32(164, true), v.getFloat32(168, true), v.getFloat32(172, true), v.getFloat32(176, true), v.getFloat32(180, true), v.getFloat32(184, true), v.getFloat32(188, true), v.getFloat32(192, true), v.getFloat32(196, true), v.getFloat32(200, true), v.getFloat32(204, true), v.getFloat32(208, true), v.getFloat32(212, true), v.getFloat32(216, true), v.getFloat32(220, true)],
     estimator_type: v.getUint8(224) as MavEstimatorType,
-  }
+  }) as LocalPositionNedCovMessage
 }
 
 function decode_RC_CHANNELS(p: Uint8Array): RcChannelsMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RC_CHANNELS',
+    _type: 'RC_CHANNELS',
     time_boot_ms: v.getUint32(0, true),
     chan1_raw: v.getUint16(4, true),
     chan2_raw: v.getUint16(6, true),
@@ -9255,35 +10048,38 @@ function decode_RC_CHANNELS(p: Uint8Array): RcChannelsMessage {
     chan18_raw: v.getUint16(38, true),
     chancount: v.getUint8(40),
     rssi: v.getUint8(41),
-  }
+  }) as RcChannelsMessage
 }
 
 function decode_REQUEST_DATA_STREAM(p: Uint8Array): RequestDataStreamMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'REQUEST_DATA_STREAM',
+    _type: 'REQUEST_DATA_STREAM',
     req_message_rate: v.getUint16(0, true),
     target_system: v.getUint8(2),
     target_component: v.getUint8(3),
     req_stream_id: v.getUint8(4) as MavDataStream,
     start_stop: v.getUint8(5),
-  }
+  }) as RequestDataStreamMessage
 }
 
 function decode_DATA_STREAM(p: Uint8Array): DataStreamMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DATA_STREAM',
+    _type: 'DATA_STREAM',
     message_rate: v.getUint16(0, true),
     stream_id: v.getUint8(2) as MavDataStream,
     on_off: v.getUint8(3),
-  }
+  }) as DataStreamMessage
 }
 
 function decode_MANUAL_CONTROL(p: Uint8Array): ManualControlMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MANUAL_CONTROL',
+    _type: 'MANUAL_CONTROL',
     x: v.getInt16(0, true),
     y: v.getInt16(2, true),
     z: v.getInt16(4, true),
@@ -9300,13 +10096,14 @@ function decode_MANUAL_CONTROL(p: Uint8Array): ManualControlMessage {
     aux4: v.getInt16(24, true),
     aux5: v.getInt16(26, true),
     aux6: v.getInt16(28, true),
-  }
+  }) as ManualControlMessage
 }
 
 function decode_RC_CHANNELS_OVERRIDE(p: Uint8Array): RcChannelsOverrideMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RC_CHANNELS_OVERRIDE',
+    _type: 'RC_CHANNELS_OVERRIDE',
     chan1_raw: v.getUint16(0, true),
     chan2_raw: v.getUint16(2, true),
     chan3_raw: v.getUint16(4, true),
@@ -9327,13 +10124,14 @@ function decode_RC_CHANNELS_OVERRIDE(p: Uint8Array): RcChannelsOverrideMessage {
     chan16_raw: v.getUint16(32, true),
     chan17_raw: v.getUint16(34, true),
     chan18_raw: v.getUint16(36, true),
-  }
+  }) as RcChannelsOverrideMessage
 }
 
 function decode_MISSION_ITEM_INT(p: Uint8Array): MissionItemIntMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MISSION_ITEM_INT',
+    _type: 'MISSION_ITEM_INT',
     param1: v.getFloat32(0, true),
     param2: v.getFloat32(4, true),
     param3: v.getFloat32(8, true),
@@ -9349,26 +10147,28 @@ function decode_MISSION_ITEM_INT(p: Uint8Array): MissionItemIntMessage {
     current: v.getUint8(35),
     autocontinue: v.getUint8(36),
     mission_type: v.getUint8(37) as MavMissionType,
-  }
+  }) as MissionItemIntMessage
 }
 
 function decode_VFR_HUD(p: Uint8Array): VfrHudMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'VFR_HUD',
+    _type: 'VFR_HUD',
     airspeed: v.getFloat32(0, true),
     groundspeed: v.getFloat32(4, true),
     alt: v.getFloat32(8, true),
     climb: v.getFloat32(12, true),
     heading: v.getInt16(16, true),
     throttle: v.getUint16(18, true),
-  }
+  }) as VfrHudMessage
 }
 
 function decode_COMMAND_INT(p: Uint8Array): CommandIntMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'COMMAND_INT',
+    _type: 'COMMAND_INT',
     param1: v.getFloat32(0, true),
     param2: v.getFloat32(4, true),
     param3: v.getFloat32(8, true),
@@ -9382,13 +10182,14 @@ function decode_COMMAND_INT(p: Uint8Array): CommandIntMessage {
     frame: v.getUint8(32) as MavFrame,
     current: v.getUint8(33),
     autocontinue: v.getUint8(34),
-  }
+  }) as CommandIntMessage
 }
 
 function decode_COMMAND_LONG(p: Uint8Array): CommandLongMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'COMMAND_LONG',
+    _type: 'COMMAND_LONG',
     param1: v.getFloat32(0, true),
     param2: v.getFloat32(4, true),
     param3: v.getFloat32(8, true),
@@ -9400,26 +10201,28 @@ function decode_COMMAND_LONG(p: Uint8Array): CommandLongMessage {
     target_system: v.getUint8(30),
     target_component: v.getUint8(31),
     confirmation: v.getUint8(32),
-  }
+  }) as CommandLongMessage
 }
 
 function decode_COMMAND_ACK(p: Uint8Array): CommandAckMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'COMMAND_ACK',
+    _type: 'COMMAND_ACK',
     command: v.getUint16(0, true) as MavCmd,
     result: v.getUint8(2) as MavResult,
     progress: v.getUint8(3),
     result_param2: v.getInt32(4, true),
     target_system: v.getUint8(8),
     target_component: v.getUint8(9),
-  }
+  }) as CommandAckMessage
 }
 
 function decode_MANUAL_SETPOINT(p: Uint8Array): ManualSetpointMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MANUAL_SETPOINT',
+    _type: 'MANUAL_SETPOINT',
     time_boot_ms: v.getUint32(0, true),
     roll: v.getFloat32(4, true),
     pitch: v.getFloat32(8, true),
@@ -9427,13 +10230,14 @@ function decode_MANUAL_SETPOINT(p: Uint8Array): ManualSetpointMessage {
     thrust: v.getFloat32(16, true),
     mode_switch: v.getUint8(20),
     manual_override_switch: v.getUint8(21),
-  }
+  }) as ManualSetpointMessage
 }
 
 function decode_SET_ATTITUDE_TARGET(p: Uint8Array): SetAttitudeTargetMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SET_ATTITUDE_TARGET',
+    _type: 'SET_ATTITUDE_TARGET',
     time_boot_ms: v.getUint32(0, true),
     q: [v.getFloat32(4, true), v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true)],
     body_roll_rate: v.getFloat32(20, true),
@@ -9443,13 +10247,14 @@ function decode_SET_ATTITUDE_TARGET(p: Uint8Array): SetAttitudeTargetMessage {
     target_system: v.getUint8(36),
     target_component: v.getUint8(37),
     type_mask: v.getUint8(38) as AttitudeTargetTypemask,
-  }
+  }) as SetAttitudeTargetMessage
 }
 
 function decode_ATTITUDE_TARGET(p: Uint8Array): AttitudeTargetMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ATTITUDE_TARGET',
+    _type: 'ATTITUDE_TARGET',
     time_boot_ms: v.getUint32(0, true),
     q: [v.getFloat32(4, true), v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true)],
     body_roll_rate: v.getFloat32(20, true),
@@ -9457,13 +10262,14 @@ function decode_ATTITUDE_TARGET(p: Uint8Array): AttitudeTargetMessage {
     body_yaw_rate: v.getFloat32(28, true),
     thrust: v.getFloat32(32, true),
     type_mask: v.getUint8(36) as AttitudeTargetTypemask,
-  }
+  }) as AttitudeTargetMessage
 }
 
 function decode_SET_POSITION_TARGET_LOCAL_NED(p: Uint8Array): SetPositionTargetLocalNedMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SET_POSITION_TARGET_LOCAL_NED',
+    _type: 'SET_POSITION_TARGET_LOCAL_NED',
     time_boot_ms: v.getUint32(0, true),
     x: v.getFloat32(4, true),
     y: v.getFloat32(8, true),
@@ -9480,13 +10286,14 @@ function decode_SET_POSITION_TARGET_LOCAL_NED(p: Uint8Array): SetPositionTargetL
     target_system: v.getUint8(50),
     target_component: v.getUint8(51),
     coordinate_frame: v.getUint8(52) as MavFrame,
-  }
+  }) as SetPositionTargetLocalNedMessage
 }
 
 function decode_POSITION_TARGET_LOCAL_NED(p: Uint8Array): PositionTargetLocalNedMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'POSITION_TARGET_LOCAL_NED',
+    _type: 'POSITION_TARGET_LOCAL_NED',
     time_boot_ms: v.getUint32(0, true),
     x: v.getFloat32(4, true),
     y: v.getFloat32(8, true),
@@ -9501,13 +10308,14 @@ function decode_POSITION_TARGET_LOCAL_NED(p: Uint8Array): PositionTargetLocalNed
     yaw_rate: v.getFloat32(44, true),
     type_mask: v.getUint16(48, true) as PositionTargetTypemask,
     coordinate_frame: v.getUint8(50) as MavFrame,
-  }
+  }) as PositionTargetLocalNedMessage
 }
 
 function decode_SET_POSITION_TARGET_GLOBAL_INT(p: Uint8Array): SetPositionTargetGlobalIntMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SET_POSITION_TARGET_GLOBAL_INT',
+    _type: 'SET_POSITION_TARGET_GLOBAL_INT',
     time_boot_ms: v.getUint32(0, true),
     lat_int: v.getInt32(4, true),
     lon_int: v.getInt32(8, true),
@@ -9524,13 +10332,14 @@ function decode_SET_POSITION_TARGET_GLOBAL_INT(p: Uint8Array): SetPositionTarget
     target_system: v.getUint8(50),
     target_component: v.getUint8(51),
     coordinate_frame: v.getUint8(52) as MavFrame,
-  }
+  }) as SetPositionTargetGlobalIntMessage
 }
 
 function decode_POSITION_TARGET_GLOBAL_INT(p: Uint8Array): PositionTargetGlobalIntMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'POSITION_TARGET_GLOBAL_INT',
+    _type: 'POSITION_TARGET_GLOBAL_INT',
     time_boot_ms: v.getUint32(0, true),
     lat_int: v.getInt32(4, true),
     lon_int: v.getInt32(8, true),
@@ -9545,13 +10354,14 @@ function decode_POSITION_TARGET_GLOBAL_INT(p: Uint8Array): PositionTargetGlobalI
     yaw_rate: v.getFloat32(44, true),
     type_mask: v.getUint16(48, true) as PositionTargetTypemask,
     coordinate_frame: v.getUint8(50) as MavFrame,
-  }
+  }) as PositionTargetGlobalIntMessage
 }
 
 function decode_LOCAL_POSITION_NED_SYSTEM_GLOBAL_OFFSET(p: Uint8Array): LocalPositionNedSystemGlobalOffsetMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOCAL_POSITION_NED_SYSTEM_GLOBAL_OFFSET',
+    _type: 'LOCAL_POSITION_NED_SYSTEM_GLOBAL_OFFSET',
     time_boot_ms: v.getUint32(0, true),
     x: v.getFloat32(4, true),
     y: v.getFloat32(8, true),
@@ -9559,13 +10369,14 @@ function decode_LOCAL_POSITION_NED_SYSTEM_GLOBAL_OFFSET(p: Uint8Array): LocalPos
     roll: v.getFloat32(16, true),
     pitch: v.getFloat32(20, true),
     yaw: v.getFloat32(24, true),
-  }
+  }) as LocalPositionNedSystemGlobalOffsetMessage
 }
 
 function decode_HIL_STATE(p: Uint8Array): HilStateMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HIL_STATE',
+    _type: 'HIL_STATE',
     time_usec: readU64(v, 0),
     roll: v.getFloat32(8, true),
     pitch: v.getFloat32(12, true),
@@ -9582,13 +10393,14 @@ function decode_HIL_STATE(p: Uint8Array): HilStateMessage {
     xacc: v.getInt16(50, true),
     yacc: v.getInt16(52, true),
     zacc: v.getInt16(54, true),
-  }
+  }) as HilStateMessage
 }
 
 function decode_HIL_CONTROLS(p: Uint8Array): HilControlsMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HIL_CONTROLS',
+    _type: 'HIL_CONTROLS',
     time_usec: readU64(v, 0),
     roll_ailerons: v.getFloat32(8, true),
     pitch_elevator: v.getFloat32(12, true),
@@ -9600,13 +10412,14 @@ function decode_HIL_CONTROLS(p: Uint8Array): HilControlsMessage {
     aux4: v.getFloat32(36, true),
     mode: v.getUint8(40) as MavMode,
     nav_mode: v.getUint8(41),
-  }
+  }) as HilControlsMessage
 }
 
 function decode_HIL_RC_INPUTS_RAW(p: Uint8Array): HilRcInputsRawMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HIL_RC_INPUTS_RAW',
+    _type: 'HIL_RC_INPUTS_RAW',
     time_usec: readU64(v, 0),
     chan1_raw: v.getUint16(8, true),
     chan2_raw: v.getUint16(10, true),
@@ -9621,24 +10434,26 @@ function decode_HIL_RC_INPUTS_RAW(p: Uint8Array): HilRcInputsRawMessage {
     chan11_raw: v.getUint16(28, true),
     chan12_raw: v.getUint16(30, true),
     rssi: v.getUint8(32),
-  }
+  }) as HilRcInputsRawMessage
 }
 
 function decode_HIL_ACTUATOR_CONTROLS(p: Uint8Array): HilActuatorControlsMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HIL_ACTUATOR_CONTROLS',
+    _type: 'HIL_ACTUATOR_CONTROLS',
     time_usec: readU64(v, 0),
     flags: readU64(v, 8),
     controls: [v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true)],
     mode: v.getUint8(80) as MavModeFlag,
-  }
+  }) as HilActuatorControlsMessage
 }
 
 function decode_OPTICAL_FLOW(p: Uint8Array): OpticalFlowMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OPTICAL_FLOW',
+    _type: 'OPTICAL_FLOW',
     time_usec: readU64(v, 0),
     flow_comp_m_x: v.getFloat32(8, true),
     flow_comp_m_y: v.getFloat32(12, true),
@@ -9649,13 +10464,14 @@ function decode_OPTICAL_FLOW(p: Uint8Array): OpticalFlowMessage {
     quality: v.getUint8(25),
     flow_rate_x: v.getFloat32(26, true),
     flow_rate_y: v.getFloat32(30, true),
-  }
+  }) as OpticalFlowMessage
 }
 
 function decode_GLOBAL_VISION_POSITION_ESTIMATE(p: Uint8Array): GlobalVisionPositionEstimateMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GLOBAL_VISION_POSITION_ESTIMATE',
+    _type: 'GLOBAL_VISION_POSITION_ESTIMATE',
     usec: readU64(v, 0),
     x: v.getFloat32(8, true),
     y: v.getFloat32(12, true),
@@ -9665,13 +10481,14 @@ function decode_GLOBAL_VISION_POSITION_ESTIMATE(p: Uint8Array): GlobalVisionPosi
     yaw: v.getFloat32(28, true),
     covariance: [v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true)],
     reset_counter: v.getUint8(116),
-  }
+  }) as GlobalVisionPositionEstimateMessage
 }
 
 function decode_VISION_POSITION_ESTIMATE(p: Uint8Array): VisionPositionEstimateMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'VISION_POSITION_ESTIMATE',
+    _type: 'VISION_POSITION_ESTIMATE',
     usec: readU64(v, 0),
     x: v.getFloat32(8, true),
     y: v.getFloat32(12, true),
@@ -9681,26 +10498,28 @@ function decode_VISION_POSITION_ESTIMATE(p: Uint8Array): VisionPositionEstimateM
     yaw: v.getFloat32(28, true),
     covariance: [v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true)],
     reset_counter: v.getUint8(116),
-  }
+  }) as VisionPositionEstimateMessage
 }
 
 function decode_VISION_SPEED_ESTIMATE(p: Uint8Array): VisionSpeedEstimateMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'VISION_SPEED_ESTIMATE',
+    _type: 'VISION_SPEED_ESTIMATE',
     usec: readU64(v, 0),
     x: v.getFloat32(8, true),
     y: v.getFloat32(12, true),
     z: v.getFloat32(16, true),
     covariance: [v.getFloat32(20, true), v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true)],
     reset_counter: v.getUint8(56),
-  }
+  }) as VisionSpeedEstimateMessage
 }
 
 function decode_VICON_POSITION_ESTIMATE(p: Uint8Array): ViconPositionEstimateMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'VICON_POSITION_ESTIMATE',
+    _type: 'VICON_POSITION_ESTIMATE',
     usec: readU64(v, 0),
     x: v.getFloat32(8, true),
     y: v.getFloat32(12, true),
@@ -9709,13 +10528,14 @@ function decode_VICON_POSITION_ESTIMATE(p: Uint8Array): ViconPositionEstimateMes
     pitch: v.getFloat32(24, true),
     yaw: v.getFloat32(28, true),
     covariance: [v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true)],
-  }
+  }) as ViconPositionEstimateMessage
 }
 
 function decode_HIGHRES_IMU(p: Uint8Array): HighresImuMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HIGHRES_IMU',
+    _type: 'HIGHRES_IMU',
     time_usec: readU64(v, 0),
     xacc: v.getFloat32(8, true),
     yacc: v.getFloat32(12, true),
@@ -9732,13 +10552,14 @@ function decode_HIGHRES_IMU(p: Uint8Array): HighresImuMessage {
     temperature: v.getFloat32(56, true),
     fields_updated: v.getUint16(60, true) as HighresImuUpdatedFlags,
     id: v.getUint8(62),
-  }
+  }) as HighresImuMessage
 }
 
 function decode_OPTICAL_FLOW_RAD(p: Uint8Array): OpticalFlowRadMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OPTICAL_FLOW_RAD',
+    _type: 'OPTICAL_FLOW_RAD',
     time_usec: readU64(v, 0),
     integration_time_us: v.getUint32(8, true),
     integrated_x: v.getFloat32(12, true),
@@ -9751,13 +10572,14 @@ function decode_OPTICAL_FLOW_RAD(p: Uint8Array): OpticalFlowRadMessage {
     temperature: v.getInt16(40, true),
     sensor_id: v.getUint8(42),
     quality: v.getUint8(43),
-  }
+  }) as OpticalFlowRadMessage
 }
 
 function decode_HIL_SENSOR(p: Uint8Array): HilSensorMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HIL_SENSOR',
+    _type: 'HIL_SENSOR',
     time_usec: readU64(v, 0),
     xacc: v.getFloat32(8, true),
     yacc: v.getFloat32(12, true),
@@ -9774,13 +10596,14 @@ function decode_HIL_SENSOR(p: Uint8Array): HilSensorMessage {
     temperature: v.getFloat32(56, true),
     fields_updated: v.getUint32(60, true) as HilSensorUpdatedFlags,
     id: v.getUint8(64),
-  }
+  }) as HilSensorMessage
 }
 
 function decode_SIM_STATE(p: Uint8Array): SimStateMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SIM_STATE',
+    _type: 'SIM_STATE',
     q1: v.getFloat32(0, true),
     q2: v.getFloat32(4, true),
     q3: v.getFloat32(8, true),
@@ -9804,13 +10627,14 @@ function decode_SIM_STATE(p: Uint8Array): SimStateMessage {
     vd: v.getFloat32(80, true),
     lat_int: v.getInt32(84, true),
     lon_int: v.getInt32(88, true),
-  }
+  }) as SimStateMessage
 }
 
 function decode_RADIO_STATUS(p: Uint8Array): RadioStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RADIO_STATUS',
+    _type: 'RADIO_STATUS',
     rxerrors: v.getUint16(0, true),
     fixed: v.getUint16(2, true),
     rssi: v.getUint8(4),
@@ -9818,42 +10642,46 @@ function decode_RADIO_STATUS(p: Uint8Array): RadioStatusMessage {
     txbuf: v.getUint8(6),
     noise: v.getUint8(7),
     remnoise: v.getUint8(8),
-  }
+  }) as RadioStatusMessage
 }
 
 function decode_FILE_TRANSFER_PROTOCOL(p: Uint8Array): FileTransferProtocolMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'FILE_TRANSFER_PROTOCOL',
+    _type: 'FILE_TRANSFER_PROTOCOL',
     target_network: v.getUint8(0),
     target_system: v.getUint8(1),
     target_component: v.getUint8(2),
     payload: p.slice(3, 254),
-  }
+  }) as FileTransferProtocolMessage
 }
 
 function decode_TIMESYNC(p: Uint8Array): TimesyncMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'TIMESYNC',
+    _type: 'TIMESYNC',
     tc1: readI64(v, 0),
     ts1: readI64(v, 8),
-  }
+  }) as TimesyncMessage
 }
 
 function decode_CAMERA_TRIGGER(p: Uint8Array): CameraTriggerMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAMERA_TRIGGER',
+    _type: 'CAMERA_TRIGGER',
     time_usec: readU64(v, 0),
     seq: v.getUint32(8, true),
-  }
+  }) as CameraTriggerMessage
 }
 
 function decode_HIL_GPS(p: Uint8Array): HilGpsMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HIL_GPS',
+    _type: 'HIL_GPS',
     time_usec: readU64(v, 0),
     lat: v.getInt32(8, true),
     lon: v.getInt32(12, true),
@@ -9869,13 +10697,14 @@ function decode_HIL_GPS(p: Uint8Array): HilGpsMessage {
     satellites_visible: v.getUint8(35),
     id: v.getUint8(36),
     yaw: v.getUint16(37, true),
-  }
+  }) as HilGpsMessage
 }
 
 function decode_HIL_OPTICAL_FLOW(p: Uint8Array): HilOpticalFlowMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HIL_OPTICAL_FLOW',
+    _type: 'HIL_OPTICAL_FLOW',
     time_usec: readU64(v, 0),
     integration_time_us: v.getUint32(8, true),
     integrated_x: v.getFloat32(12, true),
@@ -9888,13 +10717,14 @@ function decode_HIL_OPTICAL_FLOW(p: Uint8Array): HilOpticalFlowMessage {
     temperature: v.getInt16(40, true),
     sensor_id: v.getUint8(42),
     quality: v.getUint8(43),
-  }
+  }) as HilOpticalFlowMessage
 }
 
 function decode_HIL_STATE_QUATERNION(p: Uint8Array): HilStateQuaternionMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HIL_STATE_QUATERNION',
+    _type: 'HIL_STATE_QUATERNION',
     time_usec: readU64(v, 0),
     attitude_quaternion: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true)],
     rollspeed: v.getFloat32(24, true),
@@ -9911,13 +10741,14 @@ function decode_HIL_STATE_QUATERNION(p: Uint8Array): HilStateQuaternionMessage {
     xacc: v.getInt16(58, true),
     yacc: v.getInt16(60, true),
     zacc: v.getInt16(62, true),
-  }
+  }) as HilStateQuaternionMessage
 }
 
 function decode_SCALED_IMU2(p: Uint8Array): ScaledImu2Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SCALED_IMU2',
+    _type: 'SCALED_IMU2',
     time_boot_ms: v.getUint32(0, true),
     xacc: v.getInt16(4, true),
     yacc: v.getInt16(6, true),
@@ -9929,88 +10760,96 @@ function decode_SCALED_IMU2(p: Uint8Array): ScaledImu2Message {
     ymag: v.getInt16(18, true),
     zmag: v.getInt16(20, true),
     temperature: v.getInt16(22, true),
-  }
+  }) as ScaledImu2Message
 }
 
 function decode_LOG_REQUEST_LIST(p: Uint8Array): LogRequestListMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOG_REQUEST_LIST',
+    _type: 'LOG_REQUEST_LIST',
     start: v.getUint16(0, true),
     end: v.getUint16(2, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
-  }
+  }) as LogRequestListMessage
 }
 
 function decode_LOG_ENTRY(p: Uint8Array): LogEntryMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOG_ENTRY',
+    _type: 'LOG_ENTRY',
     time_utc: v.getUint32(0, true),
     size: v.getUint32(4, true),
     id: v.getUint16(8, true),
     num_logs: v.getUint16(10, true),
     last_log_num: v.getUint16(12, true),
-  }
+  }) as LogEntryMessage
 }
 
 function decode_LOG_REQUEST_DATA(p: Uint8Array): LogRequestDataMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOG_REQUEST_DATA',
+    _type: 'LOG_REQUEST_DATA',
     ofs: v.getUint32(0, true),
     count: v.getUint32(4, true),
     id: v.getUint16(8, true),
     target_system: v.getUint8(10),
     target_component: v.getUint8(11),
-  }
+  }) as LogRequestDataMessage
 }
 
 function decode_LOG_DATA(p: Uint8Array): LogDataMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOG_DATA',
+    _type: 'LOG_DATA',
     ofs: v.getUint32(0, true),
     id: v.getUint16(4, true),
     count: v.getUint8(6),
     data: p.slice(7, 97),
-  }
+  }) as LogDataMessage
 }
 
 function decode_LOG_ERASE(p: Uint8Array): LogEraseMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOG_ERASE',
+    _type: 'LOG_ERASE',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
-  }
+  }) as LogEraseMessage
 }
 
 function decode_LOG_REQUEST_END(p: Uint8Array): LogRequestEndMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOG_REQUEST_END',
+    _type: 'LOG_REQUEST_END',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
-  }
+  }) as LogRequestEndMessage
 }
 
 function decode_GPS_INJECT_DATA(p: Uint8Array): GpsInjectDataMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GPS_INJECT_DATA',
+    _type: 'GPS_INJECT_DATA',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     len: v.getUint8(2),
     data: p.slice(3, 113),
-  }
+  }) as GpsInjectDataMessage
 }
 
 function decode_GPS2_RAW(p: Uint8Array): Gps2RawMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GPS2_RAW',
+    _type: 'GPS2_RAW',
     time_usec: readU64(v, 0),
     lat: v.getInt32(8, true),
     lon: v.getInt32(12, true),
@@ -10029,36 +10868,39 @@ function decode_GPS2_RAW(p: Uint8Array): Gps2RawMessage {
     v_acc: v.getUint32(45, true),
     vel_acc: v.getUint32(49, true),
     hdg_acc: v.getUint32(53, true),
-  }
+  }) as Gps2RawMessage
 }
 
 function decode_POWER_STATUS(p: Uint8Array): PowerStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'POWER_STATUS',
+    _type: 'POWER_STATUS',
     Vcc: v.getUint16(0, true),
     Vservo: v.getUint16(2, true),
     flags: v.getUint16(4, true) as MavPowerStatus,
-  }
+  }) as PowerStatusMessage
 }
 
 function decode_SERIAL_CONTROL(p: Uint8Array): SerialControlMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SERIAL_CONTROL',
+    _type: 'SERIAL_CONTROL',
     baudrate: v.getUint32(0, true),
     timeout: v.getUint16(4, true),
     device: v.getUint8(6) as SerialControlDev,
     flags: v.getUint8(7) as SerialControlFlag,
     count: v.getUint8(8),
     data: p.slice(9, 79),
-  }
+  }) as SerialControlMessage
 }
 
 function decode_GPS_RTK(p: Uint8Array): GpsRtkMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GPS_RTK',
+    _type: 'GPS_RTK',
     time_last_baseline_ms: v.getUint32(0, true),
     tow: v.getUint32(4, true),
     baseline_a_mm: v.getInt32(8, true),
@@ -10072,13 +10914,14 @@ function decode_GPS_RTK(p: Uint8Array): GpsRtkMessage {
     rtk_rate: v.getUint8(32),
     nsats: v.getUint8(33),
     baseline_coords_type: v.getUint8(34) as RtkBaselineCoordinateSystem,
-  }
+  }) as GpsRtkMessage
 }
 
 function decode_GPS2_RTK(p: Uint8Array): Gps2RtkMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GPS2_RTK',
+    _type: 'GPS2_RTK',
     time_last_baseline_ms: v.getUint32(0, true),
     tow: v.getUint32(4, true),
     baseline_a_mm: v.getInt32(8, true),
@@ -10092,13 +10935,14 @@ function decode_GPS2_RTK(p: Uint8Array): Gps2RtkMessage {
     rtk_rate: v.getUint8(32),
     nsats: v.getUint8(33),
     baseline_coords_type: v.getUint8(34) as RtkBaselineCoordinateSystem,
-  }
+  }) as Gps2RtkMessage
 }
 
 function decode_SCALED_IMU3(p: Uint8Array): ScaledImu3Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SCALED_IMU3',
+    _type: 'SCALED_IMU3',
     time_boot_ms: v.getUint32(0, true),
     xacc: v.getInt16(4, true),
     yacc: v.getInt16(6, true),
@@ -10110,13 +10954,14 @@ function decode_SCALED_IMU3(p: Uint8Array): ScaledImu3Message {
     ymag: v.getInt16(18, true),
     zmag: v.getInt16(20, true),
     temperature: v.getInt16(22, true),
-  }
+  }) as ScaledImu3Message
 }
 
 function decode_DATA_TRANSMISSION_HANDSHAKE(p: Uint8Array): DataTransmissionHandshakeMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DATA_TRANSMISSION_HANDSHAKE',
+    _type: 'DATA_TRANSMISSION_HANDSHAKE',
     size: v.getUint32(0, true),
     width: v.getUint16(4, true),
     height: v.getUint16(6, true),
@@ -10124,22 +10969,24 @@ function decode_DATA_TRANSMISSION_HANDSHAKE(p: Uint8Array): DataTransmissionHand
     type: v.getUint8(10) as MavlinkDataStreamType,
     payload: v.getUint8(11),
     jpg_quality: v.getUint8(12),
-  }
+  }) as DataTransmissionHandshakeMessage
 }
 
 function decode_ENCAPSULATED_DATA(p: Uint8Array): EncapsulatedDataMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ENCAPSULATED_DATA',
+    _type: 'ENCAPSULATED_DATA',
     seqnr: v.getUint16(0, true),
     data: p.slice(2, 255),
-  }
+  }) as EncapsulatedDataMessage
 }
 
 function decode_DISTANCE_SENSOR(p: Uint8Array): DistanceSensorMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DISTANCE_SENSOR',
+    _type: 'DISTANCE_SENSOR',
     time_boot_ms: v.getUint32(0, true),
     min_distance: v.getUint16(4, true),
     max_distance: v.getUint16(6, true),
@@ -10152,45 +10999,49 @@ function decode_DISTANCE_SENSOR(p: Uint8Array): DistanceSensorMessage {
     vertical_fov: v.getFloat32(18, true),
     quaternion: [v.getFloat32(22, true), v.getFloat32(26, true), v.getFloat32(30, true), v.getFloat32(34, true)],
     signal_quality: v.getUint8(38),
-  }
+  }) as DistanceSensorMessage
 }
 
 function decode_TERRAIN_REQUEST(p: Uint8Array): TerrainRequestMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'TERRAIN_REQUEST',
+    _type: 'TERRAIN_REQUEST',
     mask: readU64(v, 0),
     lat: v.getInt32(8, true),
     lon: v.getInt32(12, true),
     grid_spacing: v.getUint16(16, true),
-  }
+  }) as TerrainRequestMessage
 }
 
 function decode_TERRAIN_DATA(p: Uint8Array): TerrainDataMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'TERRAIN_DATA',
+    _type: 'TERRAIN_DATA',
     lat: v.getInt32(0, true),
     lon: v.getInt32(4, true),
     grid_spacing: v.getUint16(8, true),
     data: [v.getInt16(10, true), v.getInt16(12, true), v.getInt16(14, true), v.getInt16(16, true), v.getInt16(18, true), v.getInt16(20, true), v.getInt16(22, true), v.getInt16(24, true), v.getInt16(26, true), v.getInt16(28, true), v.getInt16(30, true), v.getInt16(32, true), v.getInt16(34, true), v.getInt16(36, true), v.getInt16(38, true), v.getInt16(40, true)],
     gridbit: v.getUint8(42),
-  }
+  }) as TerrainDataMessage
 }
 
 function decode_TERRAIN_CHECK(p: Uint8Array): TerrainCheckMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'TERRAIN_CHECK',
+    _type: 'TERRAIN_CHECK',
     lat: v.getInt32(0, true),
     lon: v.getInt32(4, true),
-  }
+  }) as TerrainCheckMessage
 }
 
 function decode_TERRAIN_REPORT(p: Uint8Array): TerrainReportMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'TERRAIN_REPORT',
+    _type: 'TERRAIN_REPORT',
     lat: v.getInt32(0, true),
     lon: v.getInt32(4, true),
     terrain_height: v.getFloat32(8, true),
@@ -10198,60 +11049,65 @@ function decode_TERRAIN_REPORT(p: Uint8Array): TerrainReportMessage {
     spacing: v.getUint16(16, true),
     pending: v.getUint16(18, true),
     loaded: v.getUint16(20, true),
-  }
+  }) as TerrainReportMessage
 }
 
 function decode_SCALED_PRESSURE2(p: Uint8Array): ScaledPressure2Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SCALED_PRESSURE2',
+    _type: 'SCALED_PRESSURE2',
     time_boot_ms: v.getUint32(0, true),
     press_abs: v.getFloat32(4, true),
     press_diff: v.getFloat32(8, true),
     temperature: v.getInt16(12, true),
     temperature_press_diff: v.getInt16(14, true),
-  }
+  }) as ScaledPressure2Message
 }
 
 function decode_ATT_POS_MOCAP(p: Uint8Array): AttPosMocapMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ATT_POS_MOCAP',
+    _type: 'ATT_POS_MOCAP',
     time_usec: readU64(v, 0),
     q: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true)],
     x: v.getFloat32(24, true),
     y: v.getFloat32(28, true),
     z: v.getFloat32(32, true),
     covariance: [v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true), v.getFloat32(116, true)],
-  }
+  }) as AttPosMocapMessage
 }
 
 function decode_SET_ACTUATOR_CONTROL_TARGET(p: Uint8Array): SetActuatorControlTargetMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SET_ACTUATOR_CONTROL_TARGET',
+    _type: 'SET_ACTUATOR_CONTROL_TARGET',
     time_usec: readU64(v, 0),
     controls: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true)],
     group_mlx: v.getUint8(40),
     target_system: v.getUint8(41),
     target_component: v.getUint8(42),
-  }
+  }) as SetActuatorControlTargetMessage
 }
 
 function decode_ACTUATOR_CONTROL_TARGET(p: Uint8Array): ActuatorControlTargetMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ACTUATOR_CONTROL_TARGET',
+    _type: 'ACTUATOR_CONTROL_TARGET',
     time_usec: readU64(v, 0),
     controls: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true)],
     group_mlx: v.getUint8(40),
-  }
+  }) as ActuatorControlTargetMessage
 }
 
 function decode_ALTITUDE(p: Uint8Array): AltitudeMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ALTITUDE',
+    _type: 'ALTITUDE',
     time_usec: readU64(v, 0),
     altitude_monotonic: v.getFloat32(8, true),
     altitude_amsl: v.getFloat32(12, true),
@@ -10259,37 +11115,40 @@ function decode_ALTITUDE(p: Uint8Array): AltitudeMessage {
     altitude_relative: v.getFloat32(20, true),
     altitude_terrain: v.getFloat32(24, true),
     bottom_clearance: v.getFloat32(28, true),
-  }
+  }) as AltitudeMessage
 }
 
 function decode_RESOURCE_REQUEST(p: Uint8Array): ResourceRequestMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RESOURCE_REQUEST',
+    _type: 'RESOURCE_REQUEST',
     request_id: v.getUint8(0),
     uri_type: v.getUint8(1),
     uri: p.slice(2, 122),
     transfer_type: v.getUint8(122),
     storage: p.slice(123, 243),
-  }
+  }) as ResourceRequestMessage
 }
 
 function decode_SCALED_PRESSURE3(p: Uint8Array): ScaledPressure3Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SCALED_PRESSURE3',
+    _type: 'SCALED_PRESSURE3',
     time_boot_ms: v.getUint32(0, true),
     press_abs: v.getFloat32(4, true),
     press_diff: v.getFloat32(8, true),
     temperature: v.getInt16(12, true),
     temperature_press_diff: v.getInt16(14, true),
-  }
+  }) as ScaledPressure3Message
 }
 
 function decode_FOLLOW_TARGET(p: Uint8Array): FollowTargetMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'FOLLOW_TARGET',
+    _type: 'FOLLOW_TARGET',
     timestamp: readU64(v, 0),
     custom_state: readU64(v, 8),
     lat: v.getInt32(16, true),
@@ -10301,13 +11160,14 @@ function decode_FOLLOW_TARGET(p: Uint8Array): FollowTargetMessage {
     rates: [v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true)],
     position_cov: [v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true)],
     est_capabilities: v.getUint8(92),
-  }
+  }) as FollowTargetMessage
 }
 
 function decode_CONTROL_SYSTEM_STATE(p: Uint8Array): ControlSystemStateMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CONTROL_SYSTEM_STATE',
+    _type: 'CONTROL_SYSTEM_STATE',
     time_usec: readU64(v, 0),
     x_acc: v.getFloat32(8, true),
     y_acc: v.getFloat32(12, true),
@@ -10325,13 +11185,14 @@ function decode_CONTROL_SYSTEM_STATE(p: Uint8Array): ControlSystemStateMessage {
     roll_rate: v.getFloat32(88, true),
     pitch_rate: v.getFloat32(92, true),
     yaw_rate: v.getFloat32(96, true),
-  }
+  }) as ControlSystemStateMessage
 }
 
 function decode_BATTERY_STATUS(p: Uint8Array): BatteryStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'BATTERY_STATUS',
+    _type: 'BATTERY_STATUS',
     current_consumed: v.getInt32(0, true),
     energy_consumed: v.getInt32(4, true),
     temperature: v.getInt16(8, true),
@@ -10346,13 +11207,14 @@ function decode_BATTERY_STATUS(p: Uint8Array): BatteryStatusMessage {
     voltages_ext: [v.getUint16(41, true), v.getUint16(43, true), v.getUint16(45, true), v.getUint16(47, true)],
     mode: v.getUint8(49) as MavBatteryMode,
     fault_bitmask: v.getUint32(50, true) as MavBatteryFault,
-  }
+  }) as BatteryStatusMessage
 }
 
 function decode_LANDING_TARGET(p: Uint8Array): LandingTargetMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LANDING_TARGET',
+    _type: 'LANDING_TARGET',
     time_usec: readU64(v, 0),
     angle_x: v.getFloat32(8, true),
     angle_y: v.getFloat32(12, true),
@@ -10367,25 +11229,27 @@ function decode_LANDING_TARGET(p: Uint8Array): LandingTargetMessage {
     q: [v.getFloat32(42, true), v.getFloat32(46, true), v.getFloat32(50, true), v.getFloat32(54, true)],
     type: v.getUint8(58) as LandingTargetType,
     position_valid: v.getUint8(59) as MavBool,
-  }
+  }) as LandingTargetMessage
 }
 
 function decode_FENCE_STATUS(p: Uint8Array): FenceStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'FENCE_STATUS',
+    _type: 'FENCE_STATUS',
     breach_time: v.getUint32(0, true),
     breach_count: v.getUint16(4, true),
     breach_status: v.getUint8(6),
     breach_type: v.getUint8(7) as FenceBreach,
     breach_mitigation: v.getUint8(8) as FenceMitigate,
-  }
+  }) as FenceStatusMessage
 }
 
 function decode_MAG_CAL_REPORT(p: Uint8Array): MagCalReportMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MAG_CAL_REPORT',
+    _type: 'MAG_CAL_REPORT',
     fitness: v.getFloat32(0, true),
     ofs_x: v.getFloat32(4, true),
     ofs_y: v.getFloat32(8, true),
@@ -10404,13 +11268,14 @@ function decode_MAG_CAL_REPORT(p: Uint8Array): MagCalReportMessage {
     old_orientation: v.getUint8(48) as MavSensorOrientation,
     new_orientation: v.getUint8(49) as MavSensorOrientation,
     scale_factor: v.getFloat32(50, true),
-  }
+  }) as MagCalReportMessage
 }
 
 function decode_EFI_STATUS(p: Uint8Array): EfiStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'EFI_STATUS',
+    _type: 'EFI_STATUS',
     ecu_index: v.getFloat32(0, true),
     rpm: v.getFloat32(4, true),
     fuel_consumed: v.getFloat32(8, true),
@@ -10430,13 +11295,14 @@ function decode_EFI_STATUS(p: Uint8Array): EfiStatusMessage {
     health: v.getUint8(64),
     ignition_voltage: v.getFloat32(65, true),
     fuel_pressure: v.getFloat32(69, true),
-  }
+  }) as EfiStatusMessage
 }
 
 function decode_ESTIMATOR_STATUS(p: Uint8Array): EstimatorStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ESTIMATOR_STATUS',
+    _type: 'ESTIMATOR_STATUS',
     time_usec: readU64(v, 0),
     vel_ratio: v.getFloat32(8, true),
     pos_horiz_ratio: v.getFloat32(12, true),
@@ -10447,13 +11313,14 @@ function decode_ESTIMATOR_STATUS(p: Uint8Array): EstimatorStatusMessage {
     pos_horiz_accuracy: v.getFloat32(32, true),
     pos_vert_accuracy: v.getFloat32(36, true),
     flags: v.getUint16(40, true) as EstimatorStatusFlags,
-  }
+  }) as EstimatorStatusMessage
 }
 
 function decode_WIND_COV(p: Uint8Array): WindCovMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'WIND_COV',
+    _type: 'WIND_COV',
     time_usec: readU64(v, 0),
     wind_x: v.getFloat32(8, true),
     wind_y: v.getFloat32(12, true),
@@ -10463,13 +11330,14 @@ function decode_WIND_COV(p: Uint8Array): WindCovMessage {
     wind_alt: v.getFloat32(28, true),
     horiz_accuracy: v.getFloat32(32, true),
     vert_accuracy: v.getFloat32(36, true),
-  }
+  }) as WindCovMessage
 }
 
 function decode_GPS_INPUT(p: Uint8Array): GpsInputMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GPS_INPUT',
+    _type: 'GPS_INPUT',
     time_usec: readU64(v, 0),
     time_week_ms: v.getUint32(8, true),
     lat: v.getInt32(12, true),
@@ -10489,23 +11357,25 @@ function decode_GPS_INPUT(p: Uint8Array): GpsInputMessage {
     fix_type: v.getUint8(61),
     satellites_visible: v.getUint8(62),
     yaw: v.getUint16(63, true),
-  }
+  }) as GpsInputMessage
 }
 
 function decode_GPS_RTCM_DATA(p: Uint8Array): GpsRtcmDataMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GPS_RTCM_DATA',
+    _type: 'GPS_RTCM_DATA',
     flags: v.getUint8(0),
     len: v.getUint8(1),
     data: p.slice(2, 182),
-  }
+  }) as GpsRtcmDataMessage
 }
 
 function decode_HIGH_LATENCY(p: Uint8Array): HighLatencyMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HIGH_LATENCY',
+    _type: 'HIGH_LATENCY',
     custom_mode: v.getUint32(0, true),
     latitude: v.getInt32(4, true),
     longitude: v.getInt32(8, true),
@@ -10530,13 +11400,14 @@ function decode_HIGH_LATENCY(p: Uint8Array): HighLatencyMessage {
     temperature_air: v.getInt8(37),
     failsafe: v.getUint8(38),
     wp_num: v.getUint8(39),
-  }
+  }) as HighLatencyMessage
 }
 
 function decode_HIGH_LATENCY2(p: Uint8Array): HighLatency2Message {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HIGH_LATENCY2',
+    _type: 'HIGH_LATENCY2',
     timestamp: v.getUint32(0, true),
     latitude: v.getInt32(4, true),
     longitude: v.getInt32(8, true),
@@ -10564,13 +11435,14 @@ function decode_HIGH_LATENCY2(p: Uint8Array): HighLatency2Message {
     custom0: v.getInt8(39),
     custom1: v.getInt8(40),
     custom2: v.getInt8(41),
-  }
+  }) as HighLatency2Message
 }
 
 function decode_VIBRATION(p: Uint8Array): VibrationMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'VIBRATION',
+    _type: 'VIBRATION',
     time_usec: readU64(v, 0),
     vibration_x: v.getFloat32(8, true),
     vibration_y: v.getFloat32(12, true),
@@ -10578,13 +11450,14 @@ function decode_VIBRATION(p: Uint8Array): VibrationMessage {
     clipping_0: v.getUint32(20, true),
     clipping_1: v.getUint32(24, true),
     clipping_2: v.getUint32(28, true),
-  }
+  }) as VibrationMessage
 }
 
 function decode_HOME_POSITION(p: Uint8Array): HomePositionMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HOME_POSITION',
+    _type: 'HOME_POSITION',
     latitude: v.getInt32(0, true),
     longitude: v.getInt32(4, true),
     altitude: v.getInt32(8, true),
@@ -10596,13 +11469,14 @@ function decode_HOME_POSITION(p: Uint8Array): HomePositionMessage {
     approach_y: v.getFloat32(44, true),
     approach_z: v.getFloat32(48, true),
     time_usec: readU64(v, 52),
-  }
+  }) as HomePositionMessage
 }
 
 function decode_SET_HOME_POSITION(p: Uint8Array): SetHomePositionMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SET_HOME_POSITION',
+    _type: 'SET_HOME_POSITION',
     latitude: v.getInt32(0, true),
     longitude: v.getInt32(4, true),
     altitude: v.getInt32(8, true),
@@ -10615,31 +11489,34 @@ function decode_SET_HOME_POSITION(p: Uint8Array): SetHomePositionMessage {
     approach_z: v.getFloat32(48, true),
     target_system: v.getUint8(52),
     time_usec: readU64(v, 53),
-  }
+  }) as SetHomePositionMessage
 }
 
 function decode_MESSAGE_INTERVAL(p: Uint8Array): MessageIntervalMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MESSAGE_INTERVAL',
+    _type: 'MESSAGE_INTERVAL',
     interval_us: v.getInt32(0, true),
     message_id: v.getUint16(4, true),
-  }
+  }) as MessageIntervalMessage
 }
 
 function decode_EXTENDED_SYS_STATE(p: Uint8Array): ExtendedSysStateMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'EXTENDED_SYS_STATE',
+    _type: 'EXTENDED_SYS_STATE',
     vtol_state: v.getUint8(0) as MavVtolState,
     landed_state: v.getUint8(1) as MavLandedState,
-  }
+  }) as ExtendedSysStateMessage
 }
 
 function decode_ADSB_VEHICLE(p: Uint8Array): AdsbVehicleMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ADSB_VEHICLE',
+    _type: 'ADSB_VEHICLE',
     ICAO_address: v.getUint32(0, true),
     lat: v.getInt32(4, true),
     lon: v.getInt32(8, true),
@@ -10653,13 +11530,14 @@ function decode_ADSB_VEHICLE(p: Uint8Array): AdsbVehicleMessage {
     callsign: decodeStr(p, 27, 9),
     emitter_type: v.getUint8(36) as AdsbEmitterType,
     tslc: v.getUint8(37),
-  }
+  }) as AdsbVehicleMessage
 }
 
 function decode_COLLISION(p: Uint8Array): CollisionMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'COLLISION',
+    _type: 'COLLISION',
     id: v.getUint32(0, true),
     time_to_minimum_delta: v.getFloat32(4, true),
     altitude_minimum_delta: v.getFloat32(8, true),
@@ -10667,121 +11545,132 @@ function decode_COLLISION(p: Uint8Array): CollisionMessage {
     src: v.getUint8(16) as MavCollisionSrc,
     action: v.getUint8(17) as MavCollisionAction,
     threat_level: v.getUint8(18) as MavCollisionThreatLevel,
-  }
+  }) as CollisionMessage
 }
 
 function decode_V2_EXTENSION(p: Uint8Array): V2ExtensionMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'V2_EXTENSION',
+    _type: 'V2_EXTENSION',
     message_type: v.getUint16(0, true),
     target_network: v.getUint8(2),
     target_system: v.getUint8(3),
     target_component: v.getUint8(4),
     payload: p.slice(5, 254),
-  }
+  }) as V2ExtensionMessage
 }
 
 function decode_MEMORY_VECT(p: Uint8Array): MemoryVectMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MEMORY_VECT',
+    _type: 'MEMORY_VECT',
     address: v.getUint16(0, true),
     ver: v.getUint8(2),
     type: v.getUint8(3),
     value: p.slice(4, 36),
-  }
+  }) as MemoryVectMessage
 }
 
 function decode_DEBUG_VECT(p: Uint8Array): DebugVectMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DEBUG_VECT',
+    _type: 'DEBUG_VECT',
     time_usec: readU64(v, 0),
     x: v.getFloat32(8, true),
     y: v.getFloat32(12, true),
     z: v.getFloat32(16, true),
     name: decodeStr(p, 20, 10),
-  }
+  }) as DebugVectMessage
 }
 
 function decode_NAMED_VALUE_FLOAT(p: Uint8Array): NamedValueFloatMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'NAMED_VALUE_FLOAT',
+    _type: 'NAMED_VALUE_FLOAT',
     time_boot_ms: v.getUint32(0, true),
     value: v.getFloat32(4, true),
     name: decodeStr(p, 8, 10),
-  }
+  }) as NamedValueFloatMessage
 }
 
 function decode_NAMED_VALUE_INT(p: Uint8Array): NamedValueIntMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'NAMED_VALUE_INT',
+    _type: 'NAMED_VALUE_INT',
     time_boot_ms: v.getUint32(0, true),
     value: v.getInt32(4, true),
     name: decodeStr(p, 8, 10),
-  }
+  }) as NamedValueIntMessage
 }
 
 function decode_STATUSTEXT(p: Uint8Array): StatustextMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'STATUSTEXT',
+    _type: 'STATUSTEXT',
     severity: v.getUint8(0) as MavSeverity,
     text: decodeStr(p, 1, 50),
     id: v.getUint16(51, true),
     chunk_seq: v.getUint8(53),
-  }
+  }) as StatustextMessage
 }
 
 function decode_DEBUG(p: Uint8Array): DebugMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DEBUG',
+    _type: 'DEBUG',
     time_boot_ms: v.getUint32(0, true),
     value: v.getFloat32(4, true),
     ind: v.getUint8(8),
-  }
+  }) as DebugMessage
 }
 
 function decode_SETUP_SIGNING(p: Uint8Array): SetupSigningMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SETUP_SIGNING',
+    _type: 'SETUP_SIGNING',
     initial_timestamp: readU64(v, 0),
     target_system: v.getUint8(8),
     target_component: v.getUint8(9),
     secret_key: p.slice(10, 42),
-  }
+  }) as SetupSigningMessage
 }
 
 function decode_BUTTON_CHANGE(p: Uint8Array): ButtonChangeMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'BUTTON_CHANGE',
+    _type: 'BUTTON_CHANGE',
     time_boot_ms: v.getUint32(0, true),
     last_change_ms: v.getUint32(4, true),
     state: v.getUint8(8),
-  }
+  }) as ButtonChangeMessage
 }
 
 function decode_PLAY_TUNE(p: Uint8Array): PlayTuneMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PLAY_TUNE',
+    _type: 'PLAY_TUNE',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     tune: decodeStr(p, 2, 30),
     tune2: decodeStr(p, 32, 200),
-  }
+  }) as PlayTuneMessage
 }
 
 function decode_CAMERA_INFORMATION(p: Uint8Array): CameraInformationMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAMERA_INFORMATION',
+    _type: 'CAMERA_INFORMATION',
     time_boot_ms: v.getUint32(0, true),
     firmware_version: v.getUint32(4, true),
     focal_length: v.getFloat32(8, true),
@@ -10796,24 +11685,26 @@ function decode_CAMERA_INFORMATION(p: Uint8Array): CameraInformationMessage {
     lens_id: v.getUint8(94),
     cam_definition_uri: decodeStr(p, 95, 140),
     gimbal_device_id: v.getUint8(235),
-  }
+  }) as CameraInformationMessage
 }
 
 function decode_CAMERA_SETTINGS(p: Uint8Array): CameraSettingsMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAMERA_SETTINGS',
+    _type: 'CAMERA_SETTINGS',
     time_boot_ms: v.getUint32(0, true),
     mode_id: v.getUint8(4) as CameraMode,
     zoomLevel: v.getFloat32(5, true),
     focusLevel: v.getFloat32(9, true),
-  }
+  }) as CameraSettingsMessage
 }
 
 function decode_STORAGE_INFORMATION(p: Uint8Array): StorageInformationMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'STORAGE_INFORMATION',
+    _type: 'STORAGE_INFORMATION',
     time_boot_ms: v.getUint32(0, true),
     total_capacity: v.getFloat32(4, true),
     used_capacity: v.getFloat32(8, true),
@@ -10825,13 +11716,14 @@ function decode_STORAGE_INFORMATION(p: Uint8Array): StorageInformationMessage {
     status: v.getUint8(26) as StorageStatus,
     type: v.getUint8(27) as StorageType,
     name: decodeStr(p, 28, 32),
-  }
+  }) as StorageInformationMessage
 }
 
 function decode_CAMERA_CAPTURE_STATUS(p: Uint8Array): CameraCaptureStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAMERA_CAPTURE_STATUS',
+    _type: 'CAMERA_CAPTURE_STATUS',
     time_boot_ms: v.getUint32(0, true),
     image_interval: v.getFloat32(4, true),
     recording_time_ms: v.getUint32(8, true),
@@ -10839,13 +11731,14 @@ function decode_CAMERA_CAPTURE_STATUS(p: Uint8Array): CameraCaptureStatusMessage
     image_status: v.getUint8(16),
     video_status: v.getUint8(17),
     image_count: v.getInt32(18, true),
-  }
+  }) as CameraCaptureStatusMessage
 }
 
 function decode_CAMERA_IMAGE_CAPTURED(p: Uint8Array): CameraImageCapturedMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAMERA_IMAGE_CAPTURED',
+    _type: 'CAMERA_IMAGE_CAPTURED',
     time_utc: readU64(v, 0),
     time_boot_ms: v.getUint32(8, true),
     lat: v.getInt32(12, true),
@@ -10857,73 +11750,79 @@ function decode_CAMERA_IMAGE_CAPTURED(p: Uint8Array): CameraImageCapturedMessage
     camera_id: v.getUint8(48),
     capture_result: v.getInt8(49) as MavBool,
     file_url: decodeStr(p, 50, 205),
-  }
+  }) as CameraImageCapturedMessage
 }
 
 function decode_FLIGHT_INFORMATION(p: Uint8Array): FlightInformationMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'FLIGHT_INFORMATION',
+    _type: 'FLIGHT_INFORMATION',
     arming_time_utc: readU64(v, 0),
     takeoff_time_utc: readU64(v, 8),
     flight_uuid: readU64(v, 16),
     time_boot_ms: v.getUint32(24, true),
     landing_time: v.getUint32(28, true),
-  }
+  }) as FlightInformationMessage
 }
 
 function decode_MOUNT_ORIENTATION(p: Uint8Array): MountOrientationMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'MOUNT_ORIENTATION',
+    _type: 'MOUNT_ORIENTATION',
     time_boot_ms: v.getUint32(0, true),
     roll: v.getFloat32(4, true),
     pitch: v.getFloat32(8, true),
     yaw: v.getFloat32(12, true),
     yaw_absolute: v.getFloat32(16, true),
-  }
+  }) as MountOrientationMessage
 }
 
 function decode_LOGGING_DATA(p: Uint8Array): LoggingDataMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOGGING_DATA',
+    _type: 'LOGGING_DATA',
     sequence: v.getUint16(0, true),
     target_system: v.getUint8(2),
     target_component: v.getUint8(3),
     length: v.getUint8(4),
     first_message_offset: v.getUint8(5),
     data: p.slice(6, 255),
-  }
+  }) as LoggingDataMessage
 }
 
 function decode_LOGGING_DATA_ACKED(p: Uint8Array): LoggingDataAckedMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOGGING_DATA_ACKED',
+    _type: 'LOGGING_DATA_ACKED',
     sequence: v.getUint16(0, true),
     target_system: v.getUint8(2),
     target_component: v.getUint8(3),
     length: v.getUint8(4),
     first_message_offset: v.getUint8(5),
     data: p.slice(6, 255),
-  }
+  }) as LoggingDataAckedMessage
 }
 
 function decode_LOGGING_ACK(p: Uint8Array): LoggingAckMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOGGING_ACK',
+    _type: 'LOGGING_ACK',
     sequence: v.getUint16(0, true),
     target_system: v.getUint8(2),
     target_component: v.getUint8(3),
-  }
+  }) as LoggingAckMessage
 }
 
 function decode_VIDEO_STREAM_INFORMATION(p: Uint8Array): VideoStreamInformationMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'VIDEO_STREAM_INFORMATION',
+    _type: 'VIDEO_STREAM_INFORMATION',
     framerate: v.getFloat32(0, true),
     bitrate: v.getUint32(4, true),
     flags: v.getUint16(8, true) as VideoStreamStatusFlags,
@@ -10937,13 +11836,14 @@ function decode_VIDEO_STREAM_INFORMATION(p: Uint8Array): VideoStreamInformationM
     name: decodeStr(p, 21, 32),
     uri: decodeStr(p, 53, 160),
     encoding: v.getUint8(213) as VideoStreamEncoding,
-  }
+  }) as VideoStreamInformationMessage
 }
 
 function decode_VIDEO_STREAM_STATUS(p: Uint8Array): VideoStreamStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'VIDEO_STREAM_STATUS',
+    _type: 'VIDEO_STREAM_STATUS',
     framerate: v.getFloat32(0, true),
     bitrate: v.getUint32(4, true),
     flags: v.getUint16(8, true) as VideoStreamStatusFlags,
@@ -10952,13 +11852,14 @@ function decode_VIDEO_STREAM_STATUS(p: Uint8Array): VideoStreamStatusMessage {
     rotation: v.getUint16(14, true),
     hfov: v.getUint16(16, true),
     stream_id: v.getUint8(18),
-  }
+  }) as VideoStreamStatusMessage
 }
 
 function decode_CAMERA_FOV_STATUS(p: Uint8Array): CameraFovStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAMERA_FOV_STATUS',
+    _type: 'CAMERA_FOV_STATUS',
     time_boot_ms: v.getUint32(0, true),
     lat_camera: v.getInt32(4, true),
     lon_camera: v.getInt32(8, true),
@@ -10969,13 +11870,14 @@ function decode_CAMERA_FOV_STATUS(p: Uint8Array): CameraFovStatusMessage {
     q: [v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true)],
     hfov: v.getFloat32(44, true),
     vfov: v.getFloat32(48, true),
-  }
+  }) as CameraFovStatusMessage
 }
 
 function decode_CAMERA_TRACKING_IMAGE_STATUS(p: Uint8Array): CameraTrackingImageStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAMERA_TRACKING_IMAGE_STATUS',
+    _type: 'CAMERA_TRACKING_IMAGE_STATUS',
     point_x: v.getFloat32(0, true),
     point_y: v.getFloat32(4, true),
     radius: v.getFloat32(8, true),
@@ -10986,13 +11888,14 @@ function decode_CAMERA_TRACKING_IMAGE_STATUS(p: Uint8Array): CameraTrackingImage
     tracking_status: v.getUint8(28) as CameraTrackingStatusFlags,
     tracking_mode: v.getUint8(29) as CameraTrackingMode,
     target_data: v.getUint8(30) as CameraTrackingTargetData,
-  }
+  }) as CameraTrackingImageStatusMessage
 }
 
 function decode_CAMERA_TRACKING_GEO_STATUS(p: Uint8Array): CameraTrackingGeoStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAMERA_TRACKING_GEO_STATUS',
+    _type: 'CAMERA_TRACKING_GEO_STATUS',
     lat: v.getInt32(0, true),
     lon: v.getInt32(4, true),
     alt: v.getFloat32(8, true),
@@ -11006,13 +11909,14 @@ function decode_CAMERA_TRACKING_GEO_STATUS(p: Uint8Array): CameraTrackingGeoStat
     hdg: v.getFloat32(40, true),
     hdg_acc: v.getFloat32(44, true),
     tracking_status: v.getUint8(48) as CameraTrackingStatusFlags,
-  }
+  }) as CameraTrackingGeoStatusMessage
 }
 
 function decode_CAMERA_THERMAL_RANGE(p: Uint8Array): CameraThermalRangeMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAMERA_THERMAL_RANGE',
+    _type: 'CAMERA_THERMAL_RANGE',
     time_boot_ms: v.getUint32(0, true),
     max: v.getFloat32(4, true),
     max_point_x: v.getFloat32(8, true),
@@ -11022,13 +11926,14 @@ function decode_CAMERA_THERMAL_RANGE(p: Uint8Array): CameraThermalRangeMessage {
     min_point_y: v.getFloat32(24, true),
     stream_id: v.getUint8(28),
     camera_device_id: v.getUint8(29),
-  }
+  }) as CameraThermalRangeMessage
 }
 
 function decode_GIMBAL_MANAGER_INFORMATION(p: Uint8Array): GimbalManagerInformationMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GIMBAL_MANAGER_INFORMATION',
+    _type: 'GIMBAL_MANAGER_INFORMATION',
     time_boot_ms: v.getUint32(0, true),
     cap_flags: v.getUint32(4, true) as GimbalManagerCapFlags,
     roll_min: v.getFloat32(8, true),
@@ -11038,13 +11943,14 @@ function decode_GIMBAL_MANAGER_INFORMATION(p: Uint8Array): GimbalManagerInformat
     yaw_min: v.getFloat32(24, true),
     yaw_max: v.getFloat32(28, true),
     gimbal_device_id: v.getUint8(32),
-  }
+  }) as GimbalManagerInformationMessage
 }
 
 function decode_GIMBAL_MANAGER_STATUS(p: Uint8Array): GimbalManagerStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GIMBAL_MANAGER_STATUS',
+    _type: 'GIMBAL_MANAGER_STATUS',
     time_boot_ms: v.getUint32(0, true),
     flags: v.getUint32(4, true) as GimbalManagerFlags,
     gimbal_device_id: v.getUint8(8),
@@ -11052,13 +11958,14 @@ function decode_GIMBAL_MANAGER_STATUS(p: Uint8Array): GimbalManagerStatusMessage
     primary_control_compid: v.getUint8(10),
     secondary_control_sysid: v.getUint8(11),
     secondary_control_compid: v.getUint8(12),
-  }
+  }) as GimbalManagerStatusMessage
 }
 
 function decode_GIMBAL_MANAGER_SET_ATTITUDE(p: Uint8Array): GimbalManagerSetAttitudeMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GIMBAL_MANAGER_SET_ATTITUDE',
+    _type: 'GIMBAL_MANAGER_SET_ATTITUDE',
     flags: v.getUint32(0, true) as GimbalManagerFlags,
     q: [v.getFloat32(4, true), v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true)],
     angular_velocity_x: v.getFloat32(20, true),
@@ -11067,13 +11974,14 @@ function decode_GIMBAL_MANAGER_SET_ATTITUDE(p: Uint8Array): GimbalManagerSetAtti
     target_system: v.getUint8(32),
     target_component: v.getUint8(33),
     gimbal_device_id: v.getUint8(34),
-  }
+  }) as GimbalManagerSetAttitudeMessage
 }
 
 function decode_GIMBAL_DEVICE_INFORMATION(p: Uint8Array): GimbalDeviceInformationMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GIMBAL_DEVICE_INFORMATION',
+    _type: 'GIMBAL_DEVICE_INFORMATION',
     uid: readU64(v, 0),
     time_boot_ms: v.getUint32(8, true),
     firmware_version: v.getUint32(12, true),
@@ -11091,13 +11999,14 @@ function decode_GIMBAL_DEVICE_INFORMATION(p: Uint8Array): GimbalDeviceInformatio
     custom_name: decodeStr(p, 112, 32),
     gimbal_device_id: v.getUint8(144),
     cap_flags2: v.getUint32(145, true) as GimbalDeviceCapFlags,
-  }
+  }) as GimbalDeviceInformationMessage
 }
 
 function decode_GIMBAL_DEVICE_SET_ATTITUDE(p: Uint8Array): GimbalDeviceSetAttitudeMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GIMBAL_DEVICE_SET_ATTITUDE',
+    _type: 'GIMBAL_DEVICE_SET_ATTITUDE',
     q: [v.getFloat32(0, true), v.getFloat32(4, true), v.getFloat32(8, true), v.getFloat32(12, true)],
     angular_velocity_x: v.getFloat32(16, true),
     angular_velocity_y: v.getFloat32(20, true),
@@ -11105,13 +12014,14 @@ function decode_GIMBAL_DEVICE_SET_ATTITUDE(p: Uint8Array): GimbalDeviceSetAttitu
     flags: v.getUint16(28, true) as GimbalDeviceFlags,
     target_system: v.getUint8(30),
     target_component: v.getUint8(31),
-  }
+  }) as GimbalDeviceSetAttitudeMessage
 }
 
 function decode_GIMBAL_DEVICE_ATTITUDE_STATUS(p: Uint8Array): GimbalDeviceAttitudeStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GIMBAL_DEVICE_ATTITUDE_STATUS',
+    _type: 'GIMBAL_DEVICE_ATTITUDE_STATUS',
     time_boot_ms: v.getUint32(0, true),
     q: [v.getFloat32(4, true), v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true)],
     angular_velocity_x: v.getFloat32(20, true),
@@ -11124,13 +12034,14 @@ function decode_GIMBAL_DEVICE_ATTITUDE_STATUS(p: Uint8Array): GimbalDeviceAttitu
     delta_yaw: v.getFloat32(40, true),
     delta_yaw_velocity: v.getFloat32(44, true),
     gimbal_device_id: v.getUint8(48),
-  }
+  }) as GimbalDeviceAttitudeStatusMessage
 }
 
 function decode_AUTOPILOT_STATE_FOR_GIMBAL_DEVICE(p: Uint8Array): AutopilotStateForGimbalDeviceMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AUTOPILOT_STATE_FOR_GIMBAL_DEVICE',
+    _type: 'AUTOPILOT_STATE_FOR_GIMBAL_DEVICE',
     time_boot_us: readU64(v, 0),
     q: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true)],
     q_estimated_delay_us: v.getUint32(24, true),
@@ -11144,13 +12055,14 @@ function decode_AUTOPILOT_STATE_FOR_GIMBAL_DEVICE(p: Uint8Array): AutopilotState
     target_component: v.getUint8(51),
     landed_state: v.getUint8(52) as MavLandedState,
     angular_velocity_z: v.getFloat32(53, true),
-  }
+  }) as AutopilotStateForGimbalDeviceMessage
 }
 
 function decode_GIMBAL_MANAGER_SET_PITCHYAW(p: Uint8Array): GimbalManagerSetPitchyawMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GIMBAL_MANAGER_SET_PITCHYAW',
+    _type: 'GIMBAL_MANAGER_SET_PITCHYAW',
     flags: v.getUint32(0, true) as GimbalManagerFlags,
     pitch: v.getFloat32(4, true),
     yaw: v.getFloat32(8, true),
@@ -11159,13 +12071,14 @@ function decode_GIMBAL_MANAGER_SET_PITCHYAW(p: Uint8Array): GimbalManagerSetPitc
     target_system: v.getUint8(20),
     target_component: v.getUint8(21),
     gimbal_device_id: v.getUint8(22),
-  }
+  }) as GimbalManagerSetPitchyawMessage
 }
 
 function decode_GIMBAL_MANAGER_SET_MANUAL_CONTROL(p: Uint8Array): GimbalManagerSetManualControlMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GIMBAL_MANAGER_SET_MANUAL_CONTROL',
+    _type: 'GIMBAL_MANAGER_SET_MANUAL_CONTROL',
     flags: v.getUint32(0, true) as GimbalManagerFlags,
     pitch: v.getFloat32(4, true),
     yaw: v.getFloat32(8, true),
@@ -11174,34 +12087,58 @@ function decode_GIMBAL_MANAGER_SET_MANUAL_CONTROL(p: Uint8Array): GimbalManagerS
     target_system: v.getUint8(20),
     target_component: v.getUint8(21),
     gimbal_device_id: v.getUint8(22),
-  }
+  }) as GimbalManagerSetManualControlMessage
 }
 
 function decode_AIRSPEED(p: Uint8Array): AirspeedMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AIRSPEED',
+    _type: 'AIRSPEED',
     airspeed: v.getFloat32(0, true),
     raw_press: v.getFloat32(4, true),
     temperature: v.getInt16(8, true),
     id: v.getUint8(10),
     flags: v.getUint8(11) as AirspeedSensorFlags,
-  }
+  }) as AirspeedMessage
+}
+
+function decode_GLOBAL_POSITION_SENSOR(p: Uint8Array): GlobalPositionSensorMessage {
+  const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
+  return _dualProxy({
+    _msgName: 'GLOBAL_POSITION_SENSOR',
+    _type: 'GLOBAL_POSITION_SENSOR',
+    time_usec: readU64(v, 0),
+    processing_time: v.getUint32(8, true),
+    lat: v.getInt32(12, true),
+    lon: v.getInt32(16, true),
+    alt_ellipsoid: v.getFloat32(20, true),
+    alt: v.getFloat32(24, true),
+    eph: v.getFloat32(28, true),
+    epv: v.getFloat32(32, true),
+    target_system: v.getUint8(36),
+    target_component: v.getUint8(37),
+    id: v.getUint8(38),
+    source: v.getUint8(39) as GlobalPositionSrc,
+    flags: v.getUint8(40) as GlobalPositionFlags,
+  }) as GlobalPositionSensorMessage
 }
 
 function decode_WIFI_CONFIG_AP(p: Uint8Array): WifiConfigApMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'WIFI_CONFIG_AP',
+    _type: 'WIFI_CONFIG_AP',
     ssid: decodeStr(p, 0, 32),
     password: decodeStr(p, 32, 64),
-  }
+  }) as WifiConfigApMessage
 }
 
 function decode_AIS_VESSEL(p: Uint8Array): AisVesselMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AIS_VESSEL',
+    _type: 'AIS_VESSEL',
     MMSI: v.getUint32(0, true),
     lat: v.getInt32(4, true),
     lon: v.getInt32(8, true),
@@ -11219,26 +12156,28 @@ function decode_AIS_VESSEL(p: Uint8Array): AisVesselMessage {
     dimension_starboard: v.getUint8(30),
     callsign: decodeStr(p, 31, 7),
     name: decodeStr(p, 38, 20),
-  }
+  }) as AisVesselMessage
 }
 
 function decode_UAVCAN_NODE_STATUS(p: Uint8Array): UavcanNodeStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'UAVCAN_NODE_STATUS',
+    _type: 'UAVCAN_NODE_STATUS',
     time_usec: readU64(v, 0),
     uptime_sec: v.getUint32(8, true),
     vendor_specific_status_code: v.getUint16(12, true),
     health: v.getUint8(14) as UavcanNodeHealth,
     mode: v.getUint8(15) as UavcanNodeMode,
     sub_mode: v.getUint8(16),
-  }
+  }) as UavcanNodeStatusMessage
 }
 
 function decode_UAVCAN_NODE_INFO(p: Uint8Array): UavcanNodeInfoMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'UAVCAN_NODE_INFO',
+    _type: 'UAVCAN_NODE_INFO',
     time_usec: readU64(v, 0),
     uptime_sec: v.getUint32(8, true),
     sw_vcs_commit: v.getUint32(12, true),
@@ -11248,68 +12187,74 @@ function decode_UAVCAN_NODE_INFO(p: Uint8Array): UavcanNodeInfoMessage {
     hw_unique_id: p.slice(98, 114),
     sw_version_major: v.getUint8(114),
     sw_version_minor: v.getUint8(115),
-  }
+  }) as UavcanNodeInfoMessage
 }
 
 function decode_PARAM_EXT_REQUEST_READ(p: Uint8Array): ParamExtRequestReadMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PARAM_EXT_REQUEST_READ',
+    _type: 'PARAM_EXT_REQUEST_READ',
     param_index: v.getInt16(0, true),
     target_system: v.getUint8(2),
     target_component: v.getUint8(3),
     param_id: decodeStr(p, 4, 16),
-  }
+  }) as ParamExtRequestReadMessage
 }
 
 function decode_PARAM_EXT_REQUEST_LIST(p: Uint8Array): ParamExtRequestListMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PARAM_EXT_REQUEST_LIST',
+    _type: 'PARAM_EXT_REQUEST_LIST',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
-  }
+  }) as ParamExtRequestListMessage
 }
 
 function decode_PARAM_EXT_VALUE(p: Uint8Array): ParamExtValueMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PARAM_EXT_VALUE',
+    _type: 'PARAM_EXT_VALUE',
     param_count: v.getUint16(0, true),
     param_index: v.getUint16(2, true),
     param_id: decodeStr(p, 4, 16),
     param_value: decodeStr(p, 20, 128),
     param_type: v.getUint8(148) as MavParamExtType,
-  }
+  }) as ParamExtValueMessage
 }
 
 function decode_PARAM_EXT_SET(p: Uint8Array): ParamExtSetMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PARAM_EXT_SET',
+    _type: 'PARAM_EXT_SET',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     param_id: decodeStr(p, 2, 16),
     param_value: decodeStr(p, 18, 128),
     param_type: v.getUint8(146) as MavParamExtType,
-  }
+  }) as ParamExtSetMessage
 }
 
 function decode_PARAM_EXT_ACK(p: Uint8Array): ParamExtAckMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PARAM_EXT_ACK',
+    _type: 'PARAM_EXT_ACK',
     param_id: decodeStr(p, 0, 16),
     param_value: decodeStr(p, 16, 128),
     param_type: v.getUint8(144) as MavParamExtType,
     param_result: v.getUint8(145) as ParamAck,
-  }
+  }) as ParamExtAckMessage
 }
 
 function decode_OBSTACLE_DISTANCE(p: Uint8Array): ObstacleDistanceMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OBSTACLE_DISTANCE',
+    _type: 'OBSTACLE_DISTANCE',
     time_usec: readU64(v, 0),
     distances: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true), v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true), v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true), v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true), v.getUint16(40, true), v.getUint16(42, true), v.getUint16(44, true), v.getUint16(46, true), v.getUint16(48, true), v.getUint16(50, true), v.getUint16(52, true), v.getUint16(54, true), v.getUint16(56, true), v.getUint16(58, true), v.getUint16(60, true), v.getUint16(62, true), v.getUint16(64, true), v.getUint16(66, true), v.getUint16(68, true), v.getUint16(70, true), v.getUint16(72, true), v.getUint16(74, true), v.getUint16(76, true), v.getUint16(78, true), v.getUint16(80, true), v.getUint16(82, true), v.getUint16(84, true), v.getUint16(86, true), v.getUint16(88, true), v.getUint16(90, true), v.getUint16(92, true), v.getUint16(94, true), v.getUint16(96, true), v.getUint16(98, true), v.getUint16(100, true), v.getUint16(102, true), v.getUint16(104, true), v.getUint16(106, true), v.getUint16(108, true), v.getUint16(110, true), v.getUint16(112, true), v.getUint16(114, true), v.getUint16(116, true), v.getUint16(118, true), v.getUint16(120, true), v.getUint16(122, true), v.getUint16(124, true), v.getUint16(126, true), v.getUint16(128, true), v.getUint16(130, true), v.getUint16(132, true), v.getUint16(134, true), v.getUint16(136, true), v.getUint16(138, true), v.getUint16(140, true), v.getUint16(142, true), v.getUint16(144, true), v.getUint16(146, true), v.getUint16(148, true), v.getUint16(150, true)],
     min_distance: v.getUint16(152, true),
@@ -11319,13 +12264,14 @@ function decode_OBSTACLE_DISTANCE(p: Uint8Array): ObstacleDistanceMessage {
     increment_f: v.getFloat32(158, true),
     angle_offset: v.getFloat32(162, true),
     frame: v.getUint8(166) as MavFrame,
-  }
+  }) as ObstacleDistanceMessage
 }
 
 function decode_ODOMETRY(p: Uint8Array): OdometryMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ODOMETRY',
+    _type: 'ODOMETRY',
     time_usec: readU64(v, 0),
     x: v.getFloat32(8, true),
     y: v.getFloat32(12, true),
@@ -11344,13 +12290,14 @@ function decode_ODOMETRY(p: Uint8Array): OdometryMessage {
     reset_counter: v.getUint8(230),
     estimator_type: v.getUint8(231) as MavEstimatorType,
     quality: v.getInt8(232),
-  }
+  }) as OdometryMessage
 }
 
 function decode_TRAJECTORY_REPRESENTATION_WAYPOINTS(p: Uint8Array): TrajectoryRepresentationWaypointsMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'TRAJECTORY_REPRESENTATION_WAYPOINTS',
+    _type: 'TRAJECTORY_REPRESENTATION_WAYPOINTS',
     time_usec: readU64(v, 0),
     pos_x: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true)],
     pos_y: [v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true)],
@@ -11365,13 +12312,14 @@ function decode_TRAJECTORY_REPRESENTATION_WAYPOINTS(p: Uint8Array): TrajectoryRe
     vel_yaw: [v.getFloat32(208, true), v.getFloat32(212, true), v.getFloat32(216, true), v.getFloat32(220, true), v.getFloat32(224, true)],
     command: [v.getUint16(228, true), v.getUint16(230, true), v.getUint16(232, true), v.getUint16(234, true), v.getUint16(236, true)],
     valid_points: v.getUint8(238),
-  }
+  }) as TrajectoryRepresentationWaypointsMessage
 }
 
 function decode_TRAJECTORY_REPRESENTATION_BEZIER(p: Uint8Array): TrajectoryRepresentationBezierMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'TRAJECTORY_REPRESENTATION_BEZIER',
+    _type: 'TRAJECTORY_REPRESENTATION_BEZIER',
     time_usec: readU64(v, 0),
     pos_x: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true)],
     pos_y: [v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true)],
@@ -11379,13 +12327,14 @@ function decode_TRAJECTORY_REPRESENTATION_BEZIER(p: Uint8Array): TrajectoryRepre
     delta: [v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true)],
     pos_yaw: [v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true)],
     valid_points: v.getUint8(108),
-  }
+  }) as TrajectoryRepresentationBezierMessage
 }
 
 function decode_ISBD_LINK_STATUS(p: Uint8Array): IsbdLinkStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ISBD_LINK_STATUS',
+    _type: 'ISBD_LINK_STATUS',
     timestamp: readU64(v, 0),
     last_heartbeat: readU64(v, 8),
     failed_sessions: v.getUint16(16, true),
@@ -11394,22 +12343,24 @@ function decode_ISBD_LINK_STATUS(p: Uint8Array): IsbdLinkStatusMessage {
     ring_pending: v.getUint8(21),
     tx_session_pending: v.getUint8(22),
     rx_session_pending: v.getUint8(23),
-  }
+  }) as IsbdLinkStatusMessage
 }
 
 function decode_RAW_RPM(p: Uint8Array): RawRpmMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RAW_RPM',
+    _type: 'RAW_RPM',
     frequency: v.getFloat32(0, true),
     index: v.getUint8(4),
-  }
+  }) as RawRpmMessage
 }
 
 function decode_UTM_GLOBAL_POSITION(p: Uint8Array): UtmGlobalPositionMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'UTM_GLOBAL_POSITION',
+    _type: 'UTM_GLOBAL_POSITION',
     time: readU64(v, 0),
     lat: v.getInt32(8, true),
     lon: v.getInt32(12, true),
@@ -11428,49 +12379,53 @@ function decode_UTM_GLOBAL_POSITION(p: Uint8Array): UtmGlobalPositionMessage {
     uas_id: p.slice(50, 68),
     flight_state: v.getUint8(68) as UtmFlightState,
     flags: v.getUint8(69) as UtmDataAvailFlags,
-  }
+  }) as UtmGlobalPositionMessage
 }
 
 function decode_PARAM_ERROR(p: Uint8Array): ParamErrorMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'PARAM_ERROR',
+    _type: 'PARAM_ERROR',
     param_index: v.getInt16(0, true),
     target_system: v.getUint8(2),
     target_component: v.getUint8(3),
     param_id: decodeStr(p, 4, 16),
     error: v.getUint8(20) as MavParamError,
-  }
+  }) as ParamErrorMessage
 }
 
 function decode_DEBUG_FLOAT_ARRAY(p: Uint8Array): DebugFloatArrayMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'DEBUG_FLOAT_ARRAY',
+    _type: 'DEBUG_FLOAT_ARRAY',
     time_usec: readU64(v, 0),
     array_id: v.getUint16(8, true),
     name: decodeStr(p, 10, 10),
     data: [v.getFloat32(20, true), v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true), v.getFloat32(116, true), v.getFloat32(120, true), v.getFloat32(124, true), v.getFloat32(128, true), v.getFloat32(132, true), v.getFloat32(136, true), v.getFloat32(140, true), v.getFloat32(144, true), v.getFloat32(148, true), v.getFloat32(152, true), v.getFloat32(156, true), v.getFloat32(160, true), v.getFloat32(164, true), v.getFloat32(168, true), v.getFloat32(172, true), v.getFloat32(176, true), v.getFloat32(180, true), v.getFloat32(184, true), v.getFloat32(188, true), v.getFloat32(192, true), v.getFloat32(196, true), v.getFloat32(200, true), v.getFloat32(204, true), v.getFloat32(208, true), v.getFloat32(212, true), v.getFloat32(216, true), v.getFloat32(220, true), v.getFloat32(224, true), v.getFloat32(228, true), v.getFloat32(232, true), v.getFloat32(236, true), v.getFloat32(240, true), v.getFloat32(244, true), v.getFloat32(248, true)],
-  }
+  }) as DebugFloatArrayMessage
 }
 
 function decode_ORBIT_EXECUTION_STATUS(p: Uint8Array): OrbitExecutionStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ORBIT_EXECUTION_STATUS',
+    _type: 'ORBIT_EXECUTION_STATUS',
     time_usec: readU64(v, 0),
     radius: v.getFloat32(8, true),
     x: v.getInt32(12, true),
     y: v.getInt32(16, true),
     z: v.getFloat32(20, true),
     frame: v.getUint8(24) as MavFrame,
-  }
+  }) as OrbitExecutionStatusMessage
 }
 
 function decode_SMART_BATTERY_INFO(p: Uint8Array): SmartBatteryInfoMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'SMART_BATTERY_INFO',
+    _type: 'SMART_BATTERY_INFO',
     capacity_full_specification: v.getInt32(0, true),
     capacity_full: v.getInt32(4, true),
     cycle_count: v.getUint16(8, true),
@@ -11488,13 +12443,14 @@ function decode_SMART_BATTERY_INFO(p: Uint8Array): SmartBatteryInfoMessage {
     discharge_maximum_current: v.getUint32(90, true),
     discharge_maximum_burst_current: v.getUint32(94, true),
     manufacture_date: decodeStr(p, 98, 11),
-  }
+  }) as SmartBatteryInfoMessage
 }
 
 function decode_GENERATOR_STATUS(p: Uint8Array): GeneratorStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GENERATOR_STATUS',
+    _type: 'GENERATOR_STATUS',
     status: readU64(v, 0),
     battery_current: v.getFloat32(8, true),
     load_current: v.getFloat32(12, true),
@@ -11506,84 +12462,91 @@ function decode_GENERATOR_STATUS(p: Uint8Array): GeneratorStatusMessage {
     generator_speed: v.getUint16(36, true),
     rectifier_temperature: v.getInt16(38, true),
     generator_temperature: v.getInt16(40, true),
-  }
+  }) as GeneratorStatusMessage
 }
 
 function decode_ACTUATOR_OUTPUT_STATUS(p: Uint8Array): ActuatorOutputStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ACTUATOR_OUTPUT_STATUS',
+    _type: 'ACTUATOR_OUTPUT_STATUS',
     time_usec: readU64(v, 0),
     active: v.getUint32(8, true),
     actuator: [v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true), v.getFloat32(116, true), v.getFloat32(120, true), v.getFloat32(124, true), v.getFloat32(128, true), v.getFloat32(132, true), v.getFloat32(136, true)],
-  }
+  }) as ActuatorOutputStatusMessage
 }
 
 function decode_RELAY_STATUS(p: Uint8Array): RelayStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'RELAY_STATUS',
+    _type: 'RELAY_STATUS',
     time_boot_ms: v.getUint32(0, true),
     on: v.getUint16(4, true),
     present: v.getUint16(6, true),
-  }
+  }) as RelayStatusMessage
 }
 
 function decode_TUNNEL(p: Uint8Array): TunnelMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'TUNNEL',
+    _type: 'TUNNEL',
     payload_type: v.getUint16(0, true) as MavTunnelPayloadType,
     target_system: v.getUint8(2),
     target_component: v.getUint8(3),
     payload_length: v.getUint8(4),
     payload: p.slice(5, 133),
-  }
+  }) as TunnelMessage
 }
 
 function decode_CAN_FRAME(p: Uint8Array): CanFrameMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAN_FRAME',
+    _type: 'CAN_FRAME',
     id: v.getUint32(0, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
     bus: v.getUint8(6),
     len: v.getUint8(7),
     data: p.slice(8, 16),
-  }
+  }) as CanFrameMessage
 }
 
 function decode_CANFD_FRAME(p: Uint8Array): CanfdFrameMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CANFD_FRAME',
+    _type: 'CANFD_FRAME',
     id: v.getUint32(0, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
     bus: v.getUint8(6),
     len: v.getUint8(7),
     data: p.slice(8, 72),
-  }
+  }) as CanfdFrameMessage
 }
 
 function decode_CAN_FILTER_MODIFY(p: Uint8Array): CanFilterModifyMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CAN_FILTER_MODIFY',
+    _type: 'CAN_FILTER_MODIFY',
     ids: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true), v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true), v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true), v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
     target_system: v.getUint8(32),
     target_component: v.getUint8(33),
     bus: v.getUint8(34),
     operation: v.getUint8(35) as CanFilterOp,
     num_ids: v.getUint8(36),
-  }
+  }) as CanFilterModifyMessage
 }
 
 function decode_ONBOARD_COMPUTER_STATUS(p: Uint8Array): OnboardComputerStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ONBOARD_COMPUTER_STATUS',
+    _type: 'ONBOARD_COMPUTER_STATUS',
     time_usec: readU64(v, 0),
     uptime: v.getUint32(8, true),
     ram_usage: v.getUint32(12, true),
@@ -11605,23 +12568,25 @@ function decode_ONBOARD_COMPUTER_STATUS(p: Uint8Array): OnboardComputerStatusMes
     temperature_board: v.getInt8(229),
     temperature_core: p.slice(230, 238),
     status_flags: v.getUint16(238, true) as ComputerStatusFlags,
-  }
+  }) as OnboardComputerStatusMessage
 }
 
 function decode_WHEEL_DISTANCE(p: Uint8Array): WheelDistanceMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'WHEEL_DISTANCE',
+    _type: 'WHEEL_DISTANCE',
     time_usec: readU64(v, 0),
     distance: [v.getFloat64(8, true), v.getFloat64(16, true), v.getFloat64(24, true), v.getFloat64(32, true), v.getFloat64(40, true), v.getFloat64(48, true), v.getFloat64(56, true), v.getFloat64(64, true), v.getFloat64(72, true), v.getFloat64(80, true), v.getFloat64(88, true), v.getFloat64(96, true), v.getFloat64(104, true), v.getFloat64(112, true), v.getFloat64(120, true), v.getFloat64(128, true)],
     count: v.getUint8(136),
-  }
+  }) as WheelDistanceMessage
 }
 
 function decode_WINCH_STATUS(p: Uint8Array): WinchStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'WINCH_STATUS',
+    _type: 'WINCH_STATUS',
     time_usec: readU64(v, 0),
     line_length: v.getFloat32(8, true),
     speed: v.getFloat32(12, true),
@@ -11630,26 +12595,28 @@ function decode_WINCH_STATUS(p: Uint8Array): WinchStatusMessage {
     current: v.getFloat32(24, true),
     status: v.getUint32(28, true) as MavWinchStatusFlag,
     temperature: v.getInt16(32, true),
-  }
+  }) as WinchStatusMessage
 }
 
 function decode_OPEN_DRONE_ID_BASIC_ID(p: Uint8Array): OpenDroneIdBasicIdMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OPEN_DRONE_ID_BASIC_ID',
+    _type: 'OPEN_DRONE_ID_BASIC_ID',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     id_or_mac: p.slice(2, 22),
     id_type: v.getUint8(22) as MavOdidIdType,
     ua_type: v.getUint8(23) as MavOdidUaType,
     uas_id: p.slice(24, 44),
-  }
+  }) as OpenDroneIdBasicIdMessage
 }
 
 function decode_OPEN_DRONE_ID_LOCATION(p: Uint8Array): OpenDroneIdLocationMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OPEN_DRONE_ID_LOCATION',
+    _type: 'OPEN_DRONE_ID_LOCATION',
     latitude: v.getInt32(0, true),
     longitude: v.getInt32(4, true),
     altitude_barometric: v.getFloat32(8, true),
@@ -11669,13 +12636,14 @@ function decode_OPEN_DRONE_ID_LOCATION(p: Uint8Array): OpenDroneIdLocationMessag
     barometer_accuracy: v.getUint8(56) as MavOdidVerAcc,
     speed_accuracy: v.getUint8(57) as MavOdidSpeedAcc,
     timestamp_accuracy: v.getUint8(58) as MavOdidTimeAcc,
-  }
+  }) as OpenDroneIdLocationMessage
 }
 
 function decode_OPEN_DRONE_ID_AUTHENTICATION(p: Uint8Array): OpenDroneIdAuthenticationMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OPEN_DRONE_ID_AUTHENTICATION',
+    _type: 'OPEN_DRONE_ID_AUTHENTICATION',
     timestamp: v.getUint32(0, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
@@ -11685,25 +12653,27 @@ function decode_OPEN_DRONE_ID_AUTHENTICATION(p: Uint8Array): OpenDroneIdAuthenti
     last_page_index: v.getUint8(28),
     length: v.getUint8(29),
     authentication_data: p.slice(30, 53),
-  }
+  }) as OpenDroneIdAuthenticationMessage
 }
 
 function decode_OPEN_DRONE_ID_SELF_ID(p: Uint8Array): OpenDroneIdSelfIdMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OPEN_DRONE_ID_SELF_ID',
+    _type: 'OPEN_DRONE_ID_SELF_ID',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     id_or_mac: p.slice(2, 22),
     description_type: v.getUint8(22) as MavOdidDescType,
     description: decodeStr(p, 23, 23),
-  }
+  }) as OpenDroneIdSelfIdMessage
 }
 
 function decode_OPEN_DRONE_ID_SYSTEM(p: Uint8Array): OpenDroneIdSystemMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OPEN_DRONE_ID_SYSTEM',
+    _type: 'OPEN_DRONE_ID_SYSTEM',
     operator_latitude: v.getInt32(0, true),
     operator_longitude: v.getInt32(4, true),
     area_ceiling: v.getFloat32(8, true),
@@ -11719,70 +12689,76 @@ function decode_OPEN_DRONE_ID_SYSTEM(p: Uint8Array): OpenDroneIdSystemMessage {
     classification_type: v.getUint8(51) as MavOdidClassificationType,
     category_eu: v.getUint8(52) as MavOdidCategoryEu,
     class_eu: v.getUint8(53) as MavOdidClassEu,
-  }
+  }) as OpenDroneIdSystemMessage
 }
 
 function decode_OPEN_DRONE_ID_OPERATOR_ID(p: Uint8Array): OpenDroneIdOperatorIdMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OPEN_DRONE_ID_OPERATOR_ID',
+    _type: 'OPEN_DRONE_ID_OPERATOR_ID',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     id_or_mac: p.slice(2, 22),
     operator_id_type: v.getUint8(22) as MavOdidOperatorIdType,
     operator_id: decodeStr(p, 23, 20),
-  }
+  }) as OpenDroneIdOperatorIdMessage
 }
 
 function decode_OPEN_DRONE_ID_MESSAGE_PACK(p: Uint8Array): OpenDroneIdMessagePackMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OPEN_DRONE_ID_MESSAGE_PACK',
+    _type: 'OPEN_DRONE_ID_MESSAGE_PACK',
     target_system: v.getUint8(0),
     target_component: v.getUint8(1),
     id_or_mac: p.slice(2, 22),
     single_message_size: v.getUint8(22),
     msg_pack_size: v.getUint8(23),
     messages: p.slice(24, 249),
-  }
+  }) as OpenDroneIdMessagePackMessage
 }
 
 function decode_OPEN_DRONE_ID_ARM_STATUS(p: Uint8Array): OpenDroneIdArmStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OPEN_DRONE_ID_ARM_STATUS',
+    _type: 'OPEN_DRONE_ID_ARM_STATUS',
     status: v.getUint8(0) as MavOdidArmStatus,
     error: decodeStr(p, 1, 50),
-  }
+  }) as OpenDroneIdArmStatusMessage
 }
 
 function decode_OPEN_DRONE_ID_SYSTEM_UPDATE(p: Uint8Array): OpenDroneIdSystemUpdateMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'OPEN_DRONE_ID_SYSTEM_UPDATE',
+    _type: 'OPEN_DRONE_ID_SYSTEM_UPDATE',
     operator_latitude: v.getInt32(0, true),
     operator_longitude: v.getInt32(4, true),
     operator_altitude_geo: v.getFloat32(8, true),
     timestamp: v.getUint32(12, true),
     target_system: v.getUint8(16),
     target_component: v.getUint8(17),
-  }
+  }) as OpenDroneIdSystemUpdateMessage
 }
 
 function decode_HYGROMETER_SENSOR(p: Uint8Array): HygrometerSensorMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HYGROMETER_SENSOR',
+    _type: 'HYGROMETER_SENSOR',
     temperature: v.getInt16(0, true),
     humidity: v.getUint16(2, true),
     id: v.getUint8(4),
-  }
+  }) as HygrometerSensorMessage
 }
 
 function decode_UAVIONIX_ADSB_OUT_CFG(p: Uint8Array): UavionixAdsbOutCfgMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'UAVIONIX_ADSB_OUT_CFG',
+    _type: 'UAVIONIX_ADSB_OUT_CFG',
     ICAO: v.getUint32(0, true),
     stallSpeed: v.getUint16(4, true),
     callsign: decodeStr(p, 6, 9),
@@ -11791,13 +12767,14 @@ function decode_UAVIONIX_ADSB_OUT_CFG(p: Uint8Array): UavionixAdsbOutCfgMessage 
     gpsOffsetLat: v.getUint8(17) as UavionixAdsbOutCfgGpsOffsetLat,
     gpsOffsetLon: v.getUint8(18) as UavionixAdsbOutCfgGpsOffsetLon,
     rfSelect: v.getUint8(19) as UavionixAdsbOutRfSelect,
-  }
+  }) as UavionixAdsbOutCfgMessage
 }
 
 function decode_UAVIONIX_ADSB_OUT_DYNAMIC(p: Uint8Array): UavionixAdsbOutDynamicMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'UAVIONIX_ADSB_OUT_DYNAMIC',
+    _type: 'UAVIONIX_ADSB_OUT_DYNAMIC',
     utcTime: v.getUint32(0, true),
     gpsLat: v.getInt32(4, true),
     gpsLon: v.getInt32(8, true),
@@ -11814,79 +12791,87 @@ function decode_UAVIONIX_ADSB_OUT_DYNAMIC(p: Uint8Array): UavionixAdsbOutDynamic
     gpsFix: v.getUint8(38) as UavionixAdsbOutDynamicGpsFix,
     numSats: v.getUint8(39),
     emergencyStatus: v.getUint8(40) as UavionixAdsbEmergencyStatus,
-  }
+  }) as UavionixAdsbOutDynamicMessage
 }
 
 function decode_UAVIONIX_ADSB_TRANSCEIVER_HEALTH_REPORT(p: Uint8Array): UavionixAdsbTransceiverHealthReportMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'UAVIONIX_ADSB_TRANSCEIVER_HEALTH_REPORT',
+    _type: 'UAVIONIX_ADSB_TRANSCEIVER_HEALTH_REPORT',
     rfHealth: v.getUint8(0) as UavionixAdsbRfHealth,
-  }
+  }) as UavionixAdsbTransceiverHealthReportMessage
 }
 
 function decode_UAVIONIX_ADSB_OUT_CFG_REGISTRATION(p: Uint8Array): UavionixAdsbOutCfgRegistrationMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'UAVIONIX_ADSB_OUT_CFG_REGISTRATION',
+    _type: 'UAVIONIX_ADSB_OUT_CFG_REGISTRATION',
     registration: decodeStr(p, 0, 9),
-  }
+  }) as UavionixAdsbOutCfgRegistrationMessage
 }
 
 function decode_UAVIONIX_ADSB_OUT_CFG_FLIGHTID(p: Uint8Array): UavionixAdsbOutCfgFlightidMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'UAVIONIX_ADSB_OUT_CFG_FLIGHTID',
+    _type: 'UAVIONIX_ADSB_OUT_CFG_FLIGHTID',
     flight_id: decodeStr(p, 0, 9),
-  }
+  }) as UavionixAdsbOutCfgFlightidMessage
 }
 
 function decode_UAVIONIX_ADSB_GET(p: Uint8Array): UavionixAdsbGetMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'UAVIONIX_ADSB_GET',
+    _type: 'UAVIONIX_ADSB_GET',
     ReqMessageId: v.getUint32(0, true),
-  }
+  }) as UavionixAdsbGetMessage
 }
 
 function decode_UAVIONIX_ADSB_OUT_CONTROL(p: Uint8Array): UavionixAdsbOutControlMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'UAVIONIX_ADSB_OUT_CONTROL',
+    _type: 'UAVIONIX_ADSB_OUT_CONTROL',
     baroAltMSL: v.getInt32(0, true),
     squawk: v.getUint16(4, true),
     state: v.getUint8(6) as UavionixAdsbOutControlState,
     emergencyStatus: v.getUint8(7) as UavionixAdsbEmergencyStatus,
     flight_id: decodeStr(p, 8, 8),
     x_bit: v.getUint8(16) as UavionixAdsbXbit,
-  }
+  }) as UavionixAdsbOutControlMessage
 }
 
 function decode_UAVIONIX_ADSB_OUT_STATUS(p: Uint8Array): UavionixAdsbOutStatusMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'UAVIONIX_ADSB_OUT_STATUS',
+    _type: 'UAVIONIX_ADSB_OUT_STATUS',
     squawk: v.getUint16(0, true),
     state: v.getUint8(2) as UavionixAdsbOutStatusState,
     NIC_NACp: v.getUint8(3) as UavionixAdsbOutStatusNicNacp,
     boardTemp: v.getUint8(4),
     fault: v.getUint8(5) as UavionixAdsbOutStatusFault,
     flight_id: decodeStr(p, 6, 8),
-  }
+  }) as UavionixAdsbOutStatusMessage
 }
 
 function decode_ICAROUS_HEARTBEAT(p: Uint8Array): IcarousHeartbeatMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ICAROUS_HEARTBEAT',
+    _type: 'ICAROUS_HEARTBEAT',
     status: v.getUint8(0) as IcarousFmsState,
-  }
+  }) as IcarousHeartbeatMessage
 }
 
 function decode_ICAROUS_KINEMATIC_BANDS(p: Uint8Array): IcarousKinematicBandsMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'ICAROUS_KINEMATIC_BANDS',
+    _type: 'ICAROUS_KINEMATIC_BANDS',
     min1: v.getFloat32(0, true),
     max1: v.getFloat32(4, true),
     min2: v.getFloat32(8, true),
@@ -11903,13 +12888,14 @@ function decode_ICAROUS_KINEMATIC_BANDS(p: Uint8Array): IcarousKinematicBandsMes
     type3: v.getUint8(43) as IcarousTrackBandTypes,
     type4: v.getUint8(44) as IcarousTrackBandTypes,
     type5: v.getUint8(45) as IcarousTrackBandTypes,
-  }
+  }) as IcarousKinematicBandsMessage
 }
 
 function decode_LOWEHEISER_GOV_EFI(p: Uint8Array): LoweheiserGovEfiMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'LOWEHEISER_GOV_EFI',
+    _type: 'LOWEHEISER_GOV_EFI',
     volt_batt: v.getFloat32(0, true),
     curr_batt: v.getFloat32(4, true),
     curr_gen: v.getFloat32(8, true),
@@ -11933,21 +12919,23 @@ function decode_LOWEHEISER_GOV_EFI(p: Uint8Array): LoweheiserGovEfiMessage {
     generator_status: v.getUint16(80, true),
     efi_status: v.getUint16(82, true),
     efi_index: v.getUint8(84),
-  }
+  }) as LoweheiserGovEfiMessage
 }
 
 function decode_CUBEPILOT_RAW_RC(p: Uint8Array): CubepilotRawRcMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CUBEPILOT_RAW_RC',
+    _type: 'CUBEPILOT_RAW_RC',
     rc_raw: p.slice(0, 32),
-  }
+  }) as CubepilotRawRcMessage
 }
 
 function decode_HERELINK_VIDEO_STREAM_INFORMATION(p: Uint8Array): HerelinkVideoStreamInformationMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HERELINK_VIDEO_STREAM_INFORMATION',
+    _type: 'HERELINK_VIDEO_STREAM_INFORMATION',
     framerate: v.getFloat32(0, true),
     bitrate: v.getUint32(4, true),
     resolution_h: v.getUint16(8, true),
@@ -11956,13 +12944,14 @@ function decode_HERELINK_VIDEO_STREAM_INFORMATION(p: Uint8Array): HerelinkVideoS
     camera_id: v.getUint8(14),
     status: v.getUint8(15),
     uri: decodeStr(p, 16, 230),
-  }
+  }) as HerelinkVideoStreamInformationMessage
 }
 
 function decode_HERELINK_TELEM(p: Uint8Array): HerelinkTelemMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HERELINK_TELEM',
+    _type: 'HERELINK_TELEM',
     rf_freq: v.getUint32(0, true),
     link_bw: v.getUint32(4, true),
     link_rate: v.getUint32(8, true),
@@ -11970,51 +12959,56 @@ function decode_HERELINK_TELEM(p: Uint8Array): HerelinkTelemMessage {
     cpu_temp: v.getInt16(14, true),
     board_temp: v.getInt16(16, true),
     rssi: v.getUint8(18),
-  }
+  }) as HerelinkTelemMessage
 }
 
 function decode_CUBEPILOT_FIRMWARE_UPDATE_START(p: Uint8Array): CubepilotFirmwareUpdateStartMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CUBEPILOT_FIRMWARE_UPDATE_START',
+    _type: 'CUBEPILOT_FIRMWARE_UPDATE_START',
     size: v.getUint32(0, true),
     crc: v.getUint32(4, true),
     target_system: v.getUint8(8),
     target_component: v.getUint8(9),
-  }
+  }) as CubepilotFirmwareUpdateStartMessage
 }
 
 function decode_CUBEPILOT_FIRMWARE_UPDATE_RESP(p: Uint8Array): CubepilotFirmwareUpdateRespMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'CUBEPILOT_FIRMWARE_UPDATE_RESP',
+    _type: 'CUBEPILOT_FIRMWARE_UPDATE_RESP',
     offset: v.getUint32(0, true),
     target_system: v.getUint8(4),
     target_component: v.getUint8(5),
-  }
+  }) as CubepilotFirmwareUpdateRespMessage
 }
 
 function decode_AIRLINK_AUTH(p: Uint8Array): AirlinkAuthMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AIRLINK_AUTH',
+    _type: 'AIRLINK_AUTH',
     login: decodeStr(p, 0, 50),
     password: decodeStr(p, 50, 50),
-  }
+  }) as AirlinkAuthMessage
 }
 
 function decode_AIRLINK_AUTH_RESPONSE(p: Uint8Array): AirlinkAuthResponseMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AIRLINK_AUTH_RESPONSE',
+    _type: 'AIRLINK_AUTH_RESPONSE',
     resp_type: v.getUint8(0) as AirlinkAuthResponseType,
-  }
+  }) as AirlinkAuthResponseMessage
 }
 
 function decode_GLOBAL_POSITION_INT(p: Uint8Array): GlobalPositionIntMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'GLOBAL_POSITION_INT',
+    _type: 'GLOBAL_POSITION_INT',
     time_boot_ms: v.getUint32(0, true),
     lat: v.getInt32(4, true),
     lon: v.getInt32(8, true),
@@ -12024,13 +13018,14 @@ function decode_GLOBAL_POSITION_INT(p: Uint8Array): GlobalPositionIntMessage {
     vy: v.getInt16(22, true),
     vz: v.getInt16(24, true),
     hdg: v.getUint16(26, true),
-  }
+  }) as GlobalPositionIntMessage
 }
 
 function decode_AUTOPILOT_VERSION(p: Uint8Array): AutopilotVersionMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'AUTOPILOT_VERSION',
+    _type: 'AUTOPILOT_VERSION',
     capabilities: readU64(v, 0),
     uid: readU64(v, 8),
     flight_sw_version: v.getUint32(16, true),
@@ -12043,20 +13038,21 @@ function decode_AUTOPILOT_VERSION(p: Uint8Array): AutopilotVersionMessage {
     middleware_custom_version: p.slice(44, 52),
     os_custom_version: p.slice(52, 60),
     uid2: p.slice(60, 78),
-  }
+  }) as AutopilotVersionMessage
 }
 
 function decode_HEARTBEAT(p: Uint8Array): HeartbeatMessage {
   const v = new DataView(p.buffer, p.byteOffset, p.byteLength)
-  return {
+  return _dualProxy({
     _msgName: 'HEARTBEAT',
+    _type: 'HEARTBEAT',
     custom_mode: v.getUint32(0, true),
     type: v.getUint8(4) as MavType,
     autopilot: v.getUint8(5) as MavAutopilot,
     base_mode: v.getUint8(6) as MavModeFlag,
     system_status: v.getUint8(7) as MavState,
     mavlink_version: v.getUint8(8),
-  }
+  }) as HeartbeatMessage
 }
 
 function encode_SENSOR_OFFSETS(m: SensorOffsetsMessage): Uint8Array {
@@ -15501,6 +16497,25 @@ function encode_AIRSPEED(m: AirspeedMessage): Uint8Array {
   return p
 }
 
+function encode_GLOBAL_POSITION_SENSOR(m: GlobalPositionSensorMessage): Uint8Array {
+  const p = new Uint8Array(41)
+  const v = new DataView(p.buffer)
+  writeU64(v, 0, m.time_usec ?? BigInt(0))
+  v.setUint32(8, m.processing_time ?? 0, true)
+  v.setInt32(12, m.lat ?? 0, true)
+  v.setInt32(16, m.lon ?? 0, true)
+  v.setFloat32(20, m.alt_ellipsoid ?? 0, true)
+  v.setFloat32(24, m.alt ?? 0, true)
+  v.setFloat32(28, m.eph ?? 0, true)
+  v.setFloat32(32, m.epv ?? 0, true)
+  v.setUint8(36, m.target_system ?? 0)
+  v.setUint8(37, m.target_component ?? 0)
+  v.setUint8(38, m.id ?? 0)
+  v.setUint8(39, (m.source as number) ?? 0)
+  v.setUint8(40, (m.flags as number) ?? 0)
+  return p
+}
+
 function encode_WIFI_CONFIG_AP(m: WifiConfigApMessage): Uint8Array {
   const p = new Uint8Array(96)
   const v = new DataView(p.buffer)
@@ -16619,6 +17634,7 @@ function decodePayload(msgId: number, p: Uint8Array): MavlinkMessage | undefined
     case 287: return decode_GIMBAL_MANAGER_SET_PITCHYAW(p)
     case 288: return decode_GIMBAL_MANAGER_SET_MANUAL_CONTROL(p)
     case 295: return decode_AIRSPEED(p)
+    case 296: return decode_GLOBAL_POSITION_SENSOR(p)
     case 299: return decode_WIFI_CONFIG_AP(p)
     case 301: return decode_AIS_VESSEL(p)
     case 310: return decode_UAVCAN_NODE_STATUS(p)
@@ -16925,6 +17941,7 @@ function encodePayload(msg: MavlinkMessage): Uint8Array {
     case 'GIMBAL_MANAGER_SET_PITCHYAW': return encode_GIMBAL_MANAGER_SET_PITCHYAW(msg)
     case 'GIMBAL_MANAGER_SET_MANUAL_CONTROL': return encode_GIMBAL_MANAGER_SET_MANUAL_CONTROL(msg)
     case 'AIRSPEED': return encode_AIRSPEED(msg)
+    case 'GLOBAL_POSITION_SENSOR': return encode_GLOBAL_POSITION_SENSOR(msg)
     case 'WIFI_CONFIG_AP': return encode_WIFI_CONFIG_AP(msg)
     case 'AIS_VESSEL': return encode_AIS_VESSEL(msg)
     case 'UAVCAN_NODE_STATUS': return encode_UAVCAN_NODE_STATUS(msg)
@@ -18059,6 +19076,21 @@ export const MSG_FIELD_TYPES: Record<string, Record<string, { type: string; arra
     'vy': {type: 'float', array_length: 0},
     'vz': {type: 'float', array_length: 0},
     'covariance': {type: 'float', array_length: 36},
+  },
+  'GLOBAL_POSITION_SENSOR': {
+    'target_system': {type: 'uint8_t', array_length: 0},
+    'target_component': {type: 'uint8_t', array_length: 0},
+    'id': {type: 'uint8_t', array_length: 0},
+    'time_usec': {type: 'uint64_t', array_length: 0},
+    'processing_time': {type: 'uint32_t', array_length: 0},
+    'source': {type: 'uint8_t', array_length: 0},
+    'flags': {type: 'uint8_t', array_length: 0},
+    'lat': {type: 'int32_t', array_length: 0},
+    'lon': {type: 'int32_t', array_length: 0},
+    'alt_ellipsoid': {type: 'float', array_length: 0},
+    'alt': {type: 'float', array_length: 0},
+    'eph': {type: 'float', array_length: 0},
+    'epv': {type: 'float', array_length: 0},
   },
   'GLOBAL_VISION_POSITION_ESTIMATE': {
     'usec': {type: 'uint64_t', array_length: 0},

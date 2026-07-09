@@ -53,6 +53,34 @@ function concatBytes(a, b) {
     return out;
 }
 // Generated from: ardupilotmega.xml, common.xml, uAvionix.xml, icarous.xml, loweheiser.xml, cubepilot.xml, csAirLink.xml, standard.xml, minimal.xml
+// ── Dual-access helpers (snake_case stored; camelCase proxied) ──────────────
+// Decoded messages store canonical snake_case fields.  A Proxy intercepts
+// camelCase property reads and translates them, so both
+//   msg.target_system  and  msg.targetSystem  work at runtime.
+// TypeScript sees both spellings via the _WithCamelKeys<T> mapped type.
+// _-prefixed fields (_msgName, _type) are NOT translated — they are real props.
+function _camelToSnake(s) {
+    return s.replace(/([A-Z])/g, (_match, c) => '_' + c.toLowerCase());
+}
+function _dualProxy(obj) {
+    return new Proxy(obj, {
+        get(target, prop, receiver) {
+            if (typeof prop === 'string' && !(prop in target)) {
+                const snake = _camelToSnake(prop);
+                if (snake in target)
+                    return target[snake];
+            }
+            return Reflect.get(target, prop, receiver);
+        },
+        has(target, prop) {
+            if (prop in target)
+                return true;
+            if (typeof prop === 'string')
+                return _camelToSnake(prop) in target;
+            return false;
+        },
+    });
+}
 // ───────────────────────────────────────────────────────────────────────────────
 // MAVLink enums
 // ───────────────────────────────────────────────────────────────────────────────
@@ -2205,6 +2233,21 @@ export var AirspeedSensorFlags;
     AirspeedSensorFlags[AirspeedSensorFlags["AIRSPEED_SENSOR_UNHEALTHY"] = 1] = "AIRSPEED_SENSOR_UNHEALTHY";
     AirspeedSensorFlags[AirspeedSensorFlags["AIRSPEED_SENSOR_USING"] = 2] = "AIRSPEED_SENSOR_USING";
 })(AirspeedSensorFlags || (AirspeedSensorFlags = {}));
+export var GlobalPositionSrc;
+(function (GlobalPositionSrc) {
+    GlobalPositionSrc[GlobalPositionSrc["GLOBAL_POSITION_SRC_UNKNOWN"] = 0] = "GLOBAL_POSITION_SRC_UNKNOWN";
+    GlobalPositionSrc[GlobalPositionSrc["GLOBAL_POSITION_SRC_GNSS"] = 1] = "GLOBAL_POSITION_SRC_GNSS";
+    GlobalPositionSrc[GlobalPositionSrc["GLOBAL_POSITION_SRC_VISION"] = 2] = "GLOBAL_POSITION_SRC_VISION";
+    GlobalPositionSrc[GlobalPositionSrc["GLOBAL_POSITION_SRC_PSEUDOLITES"] = 3] = "GLOBAL_POSITION_SRC_PSEUDOLITES";
+    GlobalPositionSrc[GlobalPositionSrc["GLOBAL_POSITION_SRC_TERRAIN"] = 4] = "GLOBAL_POSITION_SRC_TERRAIN";
+    GlobalPositionSrc[GlobalPositionSrc["GLOBAL_POSITION_SRC_MAGNETIC"] = 5] = "GLOBAL_POSITION_SRC_MAGNETIC";
+    GlobalPositionSrc[GlobalPositionSrc["GLOBAL_POSITION_SRC_ESTIMATOR"] = 6] = "GLOBAL_POSITION_SRC_ESTIMATOR";
+})(GlobalPositionSrc || (GlobalPositionSrc = {}));
+export var GlobalPositionFlags;
+(function (GlobalPositionFlags) {
+    GlobalPositionFlags[GlobalPositionFlags["GLOBAL_POSITION_UNHEALTHY"] = 1] = "GLOBAL_POSITION_UNHEALTHY";
+    GlobalPositionFlags[GlobalPositionFlags["GLOBAL_POSITION_PRIMARY"] = 2] = "GLOBAL_POSITION_PRIMARY";
+})(GlobalPositionFlags || (GlobalPositionFlags = {}));
 export var UavionixAdsbOutDynamicState;
 (function (UavionixAdsbOutDynamicState) {
     UavionixAdsbOutDynamicState[UavionixAdsbOutDynamicState["UAVIONIX_ADSB_OUT_DYNAMIC_STATE_INTENT_CHANGE"] = 1] = "UAVIONIX_ADSB_OUT_DYNAMIC_STATE_INTENT_CHANGE";
@@ -2861,6 +2904,7 @@ export const CRCS = {
     287: 1,
     288: 20,
     295: 234,
+    296: 158,
     299: 19,
     301: 243,
     310: 28,
@@ -3163,6 +3207,7 @@ export const FULL_LENGTHS = {
     287: 23,
     288: 23,
     295: 12,
+    296: 41,
     299: 96,
     301: 58,
     310: 17,
@@ -3465,6 +3510,7 @@ export const BASE_LENGTHS = {
     287: 23,
     288: 23,
     295: 12,
+    296: 41,
     299: 96,
     301: 58,
     310: 17,
@@ -3652,6 +3698,7 @@ export const MSG_IDS = {
     'GIMBAL_TORQUE_CMD_REPORT': 214,
     'GLOBAL_POSITION_INT': 33,
     'GLOBAL_POSITION_INT_COV': 63,
+    'GLOBAL_POSITION_SENSOR': 296,
     'GLOBAL_VISION_POSITION_ESTIMATE': 101,
     'GOPRO_GET_REQUEST': 216,
     'GOPRO_GET_RESPONSE': 217,
@@ -3853,8 +3900,9 @@ export const MSG_IDS = {
 };
 function decode_SENSOR_OFFSETS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SENSOR_OFFSETS',
+        _type: 'SENSOR_OFFSETS',
         mag_declination: v.getFloat32(0, true),
         raw_press: v.getInt32(4, true),
         raw_temp: v.getInt32(8, true),
@@ -3867,44 +3915,48 @@ function decode_SENSOR_OFFSETS(p) {
         mag_ofs_x: v.getInt16(36, true),
         mag_ofs_y: v.getInt16(38, true),
         mag_ofs_z: v.getInt16(40, true),
-    };
+    });
 }
 function decode_SET_MAG_OFFSETS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SET_MAG_OFFSETS',
+        _type: 'SET_MAG_OFFSETS',
         mag_ofs_x: v.getInt16(0, true),
         mag_ofs_y: v.getInt16(2, true),
         mag_ofs_z: v.getInt16(4, true),
         target_system: v.getUint8(6),
         target_component: v.getUint8(7),
-    };
+    });
 }
 function decode_MEMINFO(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MEMINFO',
+        _type: 'MEMINFO',
         brkval: v.getUint16(0, true),
         freemem: v.getUint16(2, true),
         freemem32: v.getUint32(4, true),
-    };
+    });
 }
 function decode_AP_ADC(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AP_ADC',
+        _type: 'AP_ADC',
         adc1: v.getUint16(0, true),
         adc2: v.getUint16(2, true),
         adc3: v.getUint16(4, true),
         adc4: v.getUint16(6, true),
         adc5: v.getUint16(8, true),
         adc6: v.getUint16(10, true),
-    };
+    });
 }
 function decode_DIGICAM_CONFIGURE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DIGICAM_CONFIGURE',
+        _type: 'DIGICAM_CONFIGURE',
         extra_value: v.getFloat32(0, true),
         shutter_speed: v.getUint16(4, true),
         target_system: v.getUint8(6),
@@ -3916,12 +3968,13 @@ function decode_DIGICAM_CONFIGURE(p) {
         command_id: v.getUint8(12),
         engine_cut_off: v.getUint8(13),
         extra_param: v.getUint8(14),
-    };
+    });
 }
 function decode_DIGICAM_CONTROL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DIGICAM_CONTROL',
+        _type: 'DIGICAM_CONTROL',
         extra_value: v.getFloat32(0, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
@@ -3932,69 +3985,75 @@ function decode_DIGICAM_CONTROL(p) {
         shot: v.getUint8(10),
         command_id: v.getUint8(11),
         extra_param: v.getUint8(12),
-    };
+    });
 }
 function decode_MOUNT_CONFIGURE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MOUNT_CONFIGURE',
+        _type: 'MOUNT_CONFIGURE',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         mount_mode: v.getUint8(2),
         stab_roll: v.getUint8(3),
         stab_pitch: v.getUint8(4),
         stab_yaw: v.getUint8(5),
-    };
+    });
 }
 function decode_MOUNT_CONTROL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MOUNT_CONTROL',
+        _type: 'MOUNT_CONTROL',
         input_a: v.getInt32(0, true),
         input_b: v.getInt32(4, true),
         input_c: v.getInt32(8, true),
         target_system: v.getUint8(12),
         target_component: v.getUint8(13),
         save_position: v.getUint8(14),
-    };
+    });
 }
 function decode_MOUNT_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MOUNT_STATUS',
+        _type: 'MOUNT_STATUS',
         pointing_a: v.getInt32(0, true),
         pointing_b: v.getInt32(4, true),
         pointing_c: v.getInt32(8, true),
         target_system: v.getUint8(12),
         target_component: v.getUint8(13),
         mount_mode: v.getUint8(14),
-    };
+    });
 }
 function decode_FENCE_POINT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'FENCE_POINT',
+        _type: 'FENCE_POINT',
         lat: v.getFloat32(0, true),
         lng: v.getFloat32(4, true),
         target_system: v.getUint8(8),
         target_component: v.getUint8(9),
         idx: v.getUint8(10),
         count: v.getUint8(11),
-    };
+    });
 }
 function decode_FENCE_FETCH_POINT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'FENCE_FETCH_POINT',
+        _type: 'FENCE_FETCH_POINT',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         idx: v.getUint8(2),
-    };
+    });
 }
 function decode_AHRS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AHRS',
+        _type: 'AHRS',
         omegaIx: v.getFloat32(0, true),
         omegaIy: v.getFloat32(4, true),
         omegaIz: v.getFloat32(8, true),
@@ -4002,12 +4061,13 @@ function decode_AHRS(p) {
         renorm_val: v.getFloat32(16, true),
         error_rp: v.getFloat32(20, true),
         error_yaw: v.getFloat32(24, true),
-    };
+    });
 }
 function decode_SIMSTATE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SIMSTATE',
+        _type: 'SIMSTATE',
         roll: v.getFloat32(0, true),
         pitch: v.getFloat32(4, true),
         yaw: v.getFloat32(8, true),
@@ -4019,20 +4079,22 @@ function decode_SIMSTATE(p) {
         zgyro: v.getFloat32(32, true),
         lat: v.getInt32(36, true),
         lng: v.getInt32(40, true),
-    };
+    });
 }
 function decode_HWSTATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HWSTATUS',
+        _type: 'HWSTATUS',
         Vcc: v.getUint16(0, true),
         I2Cerr: v.getUint8(2),
-    };
+    });
 }
 function decode_RADIO(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RADIO',
+        _type: 'RADIO',
         rxerrors: v.getUint16(0, true),
         fixed: v.getUint16(2, true),
         rssi: v.getUint8(4),
@@ -4040,12 +4102,13 @@ function decode_RADIO(p) {
         txbuf: v.getUint8(6),
         noise: v.getUint8(7),
         remnoise: v.getUint8(8),
-    };
+    });
 }
 function decode_LIMITS_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LIMITS_STATUS',
+        _type: 'LIMITS_STATUS',
         last_trigger: v.getUint32(0, true),
         last_action: v.getUint32(4, true),
         last_recovery: v.getUint32(8, true),
@@ -4055,65 +4118,72 @@ function decode_LIMITS_STATUS(p) {
         mods_enabled: v.getUint8(19),
         mods_required: v.getUint8(20),
         mods_triggered: v.getUint8(21),
-    };
+    });
 }
 function decode_WIND(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'WIND',
+        _type: 'WIND',
         direction: v.getFloat32(0, true),
         speed: v.getFloat32(4, true),
         speed_z: v.getFloat32(8, true),
-    };
+    });
 }
 function decode_DATA16(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DATA16',
+        _type: 'DATA16',
         type: v.getUint8(0),
         len: v.getUint8(1),
         data: p.slice(2, 18),
-    };
+    });
 }
 function decode_DATA32(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DATA32',
+        _type: 'DATA32',
         type: v.getUint8(0),
         len: v.getUint8(1),
         data: p.slice(2, 34),
-    };
+    });
 }
 function decode_DATA64(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DATA64',
+        _type: 'DATA64',
         type: v.getUint8(0),
         len: v.getUint8(1),
         data: p.slice(2, 66),
-    };
+    });
 }
 function decode_DATA96(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DATA96',
+        _type: 'DATA96',
         type: v.getUint8(0),
         len: v.getUint8(1),
         data: p.slice(2, 98),
-    };
+    });
 }
 function decode_RANGEFINDER(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RANGEFINDER',
+        _type: 'RANGEFINDER',
         distance: v.getFloat32(0, true),
         voltage: v.getFloat32(4, true),
-    };
+    });
 }
 function decode_AIRSPEED_AUTOCAL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AIRSPEED_AUTOCAL',
+        _type: 'AIRSPEED_AUTOCAL',
         vx: v.getFloat32(0, true),
         vy: v.getFloat32(4, true),
         vz: v.getFloat32(8, true),
@@ -4126,12 +4196,13 @@ function decode_AIRSPEED_AUTOCAL(p) {
         Pax: v.getFloat32(36, true),
         Pby: v.getFloat32(40, true),
         Pcz: v.getFloat32(44, true),
-    };
+    });
 }
 function decode_RALLY_POINT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RALLY_POINT',
+        _type: 'RALLY_POINT',
         lat: v.getInt32(0, true),
         lng: v.getInt32(4, true),
         alt: v.getInt16(8, true),
@@ -4142,45 +4213,49 @@ function decode_RALLY_POINT(p) {
         idx: v.getUint8(16),
         count: v.getUint8(17),
         flags: v.getUint8(18),
-    };
+    });
 }
 function decode_RALLY_FETCH_POINT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RALLY_FETCH_POINT',
+        _type: 'RALLY_FETCH_POINT',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         idx: v.getUint8(2),
-    };
+    });
 }
 function decode_COMPASSMOT_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'COMPASSMOT_STATUS',
+        _type: 'COMPASSMOT_STATUS',
         current: v.getFloat32(0, true),
         CompensationX: v.getFloat32(4, true),
         CompensationY: v.getFloat32(8, true),
         CompensationZ: v.getFloat32(12, true),
         throttle: v.getUint16(16, true),
         interference: v.getUint16(18, true),
-    };
+    });
 }
 function decode_AHRS2(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AHRS2',
+        _type: 'AHRS2',
         roll: v.getFloat32(0, true),
         pitch: v.getFloat32(4, true),
         yaw: v.getFloat32(8, true),
         altitude: v.getFloat32(12, true),
         lat: v.getInt32(16, true),
         lng: v.getInt32(20, true),
-    };
+    });
 }
 function decode_CAMERA_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAMERA_STATUS',
+        _type: 'CAMERA_STATUS',
         time_usec: readU64(v, 0),
         p1: v.getFloat32(8, true),
         p2: v.getFloat32(12, true),
@@ -4190,12 +4265,13 @@ function decode_CAMERA_STATUS(p) {
         target_system: v.getUint8(26),
         cam_idx: v.getUint8(27),
         event_id: v.getUint8(28),
-    };
+    });
 }
 function decode_CAMERA_FEEDBACK(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAMERA_FEEDBACK',
+        _type: 'CAMERA_FEEDBACK',
         time_usec: readU64(v, 0),
         lat: v.getInt32(8, true),
         lng: v.getInt32(12, true),
@@ -4210,20 +4286,22 @@ function decode_CAMERA_FEEDBACK(p) {
         cam_idx: v.getUint8(43),
         flags: v.getUint8(44),
         completed_captures: v.getUint16(45, true),
-    };
+    });
 }
 function decode_BATTERY2(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'BATTERY2',
+        _type: 'BATTERY2',
         voltage: v.getUint16(0, true),
         current_battery: v.getInt16(2, true),
-    };
+    });
 }
 function decode_AHRS3(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AHRS3',
+        _type: 'AHRS3',
         roll: v.getFloat32(0, true),
         pitch: v.getFloat32(4, true),
         yaw: v.getFloat32(8, true),
@@ -4234,52 +4312,57 @@ function decode_AHRS3(p) {
         v2: v.getFloat32(28, true),
         v3: v.getFloat32(32, true),
         v4: v.getFloat32(36, true),
-    };
+    });
 }
 function decode_AUTOPILOT_VERSION_REQUEST(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AUTOPILOT_VERSION_REQUEST',
+        _type: 'AUTOPILOT_VERSION_REQUEST',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
-    };
+    });
 }
 function decode_REMOTE_LOG_DATA_BLOCK(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'REMOTE_LOG_DATA_BLOCK',
+        _type: 'REMOTE_LOG_DATA_BLOCK',
         seqno: v.getUint32(0, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
         data: p.slice(6, 206),
-    };
+    });
 }
 function decode_REMOTE_LOG_BLOCK_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'REMOTE_LOG_BLOCK_STATUS',
+        _type: 'REMOTE_LOG_BLOCK_STATUS',
         seqno: v.getUint32(0, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
         status: v.getUint8(6),
-    };
+    });
 }
 function decode_LED_CONTROL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LED_CONTROL',
+        _type: 'LED_CONTROL',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         instance: v.getUint8(2),
         pattern: v.getUint8(3),
         custom_len: v.getUint8(4),
         custom_bytes: p.slice(5, 29),
-    };
+    });
 }
 function decode_MAG_CAL_PROGRESS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MAG_CAL_PROGRESS',
+        _type: 'MAG_CAL_PROGRESS',
         direction_x: v.getFloat32(0, true),
         direction_y: v.getFloat32(4, true),
         direction_z: v.getFloat32(8, true),
@@ -4289,12 +4372,13 @@ function decode_MAG_CAL_PROGRESS(p) {
         attempt: v.getUint8(15),
         completion_pct: v.getUint8(16),
         completion_mask: p.slice(17, 27),
-    };
+    });
 }
 function decode_EKF_STATUS_REPORT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'EKF_STATUS_REPORT',
+        _type: 'EKF_STATUS_REPORT',
         velocity_variance: v.getFloat32(0, true),
         pos_horiz_variance: v.getFloat32(4, true),
         pos_vert_variance: v.getFloat32(8, true),
@@ -4302,12 +4386,13 @@ function decode_EKF_STATUS_REPORT(p) {
         terrain_alt_variance: v.getFloat32(16, true),
         flags: v.getUint16(20, true),
         airspeed_variance: v.getFloat32(22, true),
-    };
+    });
 }
 function decode_PID_TUNING(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PID_TUNING',
+        _type: 'PID_TUNING',
         desired: v.getFloat32(0, true),
         achieved: v.getFloat32(4, true),
         FF: v.getFloat32(8, true),
@@ -4317,12 +4402,13 @@ function decode_PID_TUNING(p) {
         axis: v.getUint8(24),
         SRate: v.getFloat32(25, true),
         PDmod: v.getFloat32(29, true),
-    };
+    });
 }
 function decode_DEEPSTALL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DEEPSTALL',
+        _type: 'DEEPSTALL',
         landing_lat: v.getInt32(0, true),
         landing_lon: v.getInt32(4, true),
         path_lat: v.getInt32(8, true),
@@ -4333,12 +4419,13 @@ function decode_DEEPSTALL(p) {
         expected_travel_distance: v.getFloat32(28, true),
         cross_track_error: v.getFloat32(32, true),
         stage: v.getUint8(36),
-    };
+    });
 }
 function decode_GIMBAL_REPORT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GIMBAL_REPORT',
+        _type: 'GIMBAL_REPORT',
         delta_time: v.getFloat32(0, true),
         delta_angle_x: v.getFloat32(4, true),
         delta_angle_y: v.getFloat32(8, true),
@@ -4351,87 +4438,96 @@ function decode_GIMBAL_REPORT(p) {
         joint_az: v.getFloat32(36, true),
         target_system: v.getUint8(40),
         target_component: v.getUint8(41),
-    };
+    });
 }
 function decode_GIMBAL_CONTROL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GIMBAL_CONTROL',
+        _type: 'GIMBAL_CONTROL',
         demanded_rate_x: v.getFloat32(0, true),
         demanded_rate_y: v.getFloat32(4, true),
         demanded_rate_z: v.getFloat32(8, true),
         target_system: v.getUint8(12),
         target_component: v.getUint8(13),
-    };
+    });
 }
 function decode_GIMBAL_TORQUE_CMD_REPORT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GIMBAL_TORQUE_CMD_REPORT',
+        _type: 'GIMBAL_TORQUE_CMD_REPORT',
         rl_torque_cmd: v.getInt16(0, true),
         el_torque_cmd: v.getInt16(2, true),
         az_torque_cmd: v.getInt16(4, true),
         target_system: v.getUint8(6),
         target_component: v.getUint8(7),
-    };
+    });
 }
 function decode_GOPRO_HEARTBEAT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GOPRO_HEARTBEAT',
+        _type: 'GOPRO_HEARTBEAT',
         status: v.getUint8(0),
         capture_mode: v.getUint8(1),
         flags: v.getUint8(2),
-    };
+    });
 }
 function decode_GOPRO_GET_REQUEST(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GOPRO_GET_REQUEST',
+        _type: 'GOPRO_GET_REQUEST',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         cmd_id: v.getUint8(2),
-    };
+    });
 }
 function decode_GOPRO_GET_RESPONSE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GOPRO_GET_RESPONSE',
+        _type: 'GOPRO_GET_RESPONSE',
         cmd_id: v.getUint8(0),
         status: v.getUint8(1),
         value: p.slice(2, 6),
-    };
+    });
 }
 function decode_GOPRO_SET_REQUEST(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GOPRO_SET_REQUEST',
+        _type: 'GOPRO_SET_REQUEST',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         cmd_id: v.getUint8(2),
         value: p.slice(3, 7),
-    };
+    });
 }
 function decode_GOPRO_SET_RESPONSE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GOPRO_SET_RESPONSE',
+        _type: 'GOPRO_SET_RESPONSE',
         cmd_id: v.getUint8(0),
         status: v.getUint8(1),
-    };
+    });
 }
 function decode_RPM(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RPM',
+        _type: 'RPM',
         rpm1: v.getFloat32(0, true),
         rpm2: v.getFloat32(4, true),
-    };
+    });
 }
 function decode_DEVICE_OP_READ(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DEVICE_OP_READ',
+        _type: 'DEVICE_OP_READ',
         request_id: v.getUint32(0, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
@@ -4442,24 +4538,26 @@ function decode_DEVICE_OP_READ(p) {
         regstart: v.getUint8(49),
         count: v.getUint8(50),
         bank: v.getUint8(51),
-    };
+    });
 }
 function decode_DEVICE_OP_READ_REPLY(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DEVICE_OP_READ_REPLY',
+        _type: 'DEVICE_OP_READ_REPLY',
         request_id: v.getUint32(0, true),
         result: v.getUint8(4),
         regstart: v.getUint8(5),
         count: v.getUint8(6),
         data: p.slice(7, 135),
         bank: v.getUint8(135),
-    };
+    });
 }
 function decode_DEVICE_OP_WRITE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DEVICE_OP_WRITE',
+        _type: 'DEVICE_OP_WRITE',
         request_id: v.getUint32(0, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
@@ -4471,20 +4569,22 @@ function decode_DEVICE_OP_WRITE(p) {
         count: v.getUint8(50),
         data: p.slice(51, 179),
         bank: v.getUint8(179),
-    };
+    });
 }
 function decode_DEVICE_OP_WRITE_REPLY(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DEVICE_OP_WRITE_REPLY',
+        _type: 'DEVICE_OP_WRITE_REPLY',
         request_id: v.getUint32(0, true),
         result: v.getUint8(4),
-    };
+    });
 }
 function decode_SECURE_COMMAND(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SECURE_COMMAND',
+        _type: 'SECURE_COMMAND',
         sequence: v.getUint32(0, true),
         operation: v.getUint32(4, true),
         target_system: v.getUint8(8),
@@ -4492,23 +4592,25 @@ function decode_SECURE_COMMAND(p) {
         data_length: v.getUint8(10),
         sig_length: v.getUint8(11),
         data: p.slice(12, 232),
-    };
+    });
 }
 function decode_SECURE_COMMAND_REPLY(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SECURE_COMMAND_REPLY',
+        _type: 'SECURE_COMMAND_REPLY',
         sequence: v.getUint32(0, true),
         operation: v.getUint32(4, true),
         result: v.getUint8(8),
         data_length: v.getUint8(9),
         data: p.slice(10, 230),
-    };
+    });
 }
 function decode_ADAP_TUNING(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ADAP_TUNING',
+        _type: 'ADAP_TUNING',
         desired: v.getFloat32(0, true),
         achieved: v.getFloat32(4, true),
         error: v.getFloat32(8, true),
@@ -4522,68 +4624,74 @@ function decode_ADAP_TUNING(p) {
         f_dot: v.getFloat32(40, true),
         u: v.getFloat32(44, true),
         axis: v.getUint8(48),
-    };
+    });
 }
 function decode_VISION_POSITION_DELTA(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'VISION_POSITION_DELTA',
+        _type: 'VISION_POSITION_DELTA',
         time_usec: readU64(v, 0),
         time_delta_usec: readU64(v, 8),
         angle_delta: [v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true)],
         position_delta: [v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true)],
         confidence: v.getFloat32(40, true),
-    };
+    });
 }
 function decode_AOA_SSA(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AOA_SSA',
+        _type: 'AOA_SSA',
         time_usec: readU64(v, 0),
         AOA: v.getFloat32(8, true),
         SSA: v.getFloat32(12, true),
-    };
+    });
 }
 function decode_ESC_TELEMETRY_1_TO_4(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ESC_TELEMETRY_1_TO_4',
+        _type: 'ESC_TELEMETRY_1_TO_4',
         voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
         current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
         totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
         rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
         count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
         temperature: p.slice(40, 44),
-    };
+    });
 }
 function decode_ESC_TELEMETRY_5_TO_8(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ESC_TELEMETRY_5_TO_8',
+        _type: 'ESC_TELEMETRY_5_TO_8',
         voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
         current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
         totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
         rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
         count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
         temperature: p.slice(40, 44),
-    };
+    });
 }
 function decode_ESC_TELEMETRY_9_TO_12(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ESC_TELEMETRY_9_TO_12',
+        _type: 'ESC_TELEMETRY_9_TO_12',
         voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
         current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
         totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
         rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
         count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
         temperature: p.slice(40, 44),
-    };
+    });
 }
 function decode_OSD_PARAM_CONFIG(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OSD_PARAM_CONFIG',
+        _type: 'OSD_PARAM_CONFIG',
         request_id: v.getUint32(0, true),
         min_value: v.getFloat32(4, true),
         max_value: v.getFloat32(8, true),
@@ -4594,31 +4702,34 @@ function decode_OSD_PARAM_CONFIG(p) {
         osd_index: v.getUint8(19),
         param_id: decodeStr(p, 20, 16),
         config_type: v.getUint8(36),
-    };
+    });
 }
 function decode_OSD_PARAM_CONFIG_REPLY(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OSD_PARAM_CONFIG_REPLY',
+        _type: 'OSD_PARAM_CONFIG_REPLY',
         request_id: v.getUint32(0, true),
         result: v.getUint8(4),
-    };
+    });
 }
 function decode_OSD_PARAM_SHOW_CONFIG(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OSD_PARAM_SHOW_CONFIG',
+        _type: 'OSD_PARAM_SHOW_CONFIG',
         request_id: v.getUint32(0, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
         osd_screen: v.getUint8(6),
         osd_index: v.getUint8(7),
-    };
+    });
 }
 function decode_OSD_PARAM_SHOW_CONFIG_REPLY(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OSD_PARAM_SHOW_CONFIG_REPLY',
+        _type: 'OSD_PARAM_SHOW_CONFIG_REPLY',
         request_id: v.getUint32(0, true),
         min_value: v.getFloat32(4, true),
         max_value: v.getFloat32(8, true),
@@ -4626,12 +4737,13 @@ function decode_OSD_PARAM_SHOW_CONFIG_REPLY(p) {
         result: v.getUint8(16),
         param_id: decodeStr(p, 17, 16),
         config_type: v.getUint8(33),
-    };
+    });
 }
 function decode_OBSTACLE_DISTANCE_3D(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OBSTACLE_DISTANCE_3D',
+        _type: 'OBSTACLE_DISTANCE_3D',
         time_boot_ms: v.getUint32(0, true),
         x: v.getFloat32(4, true),
         y: v.getFloat32(8, true),
@@ -4641,12 +4753,13 @@ function decode_OBSTACLE_DISTANCE_3D(p) {
         obstacle_id: v.getUint16(24, true),
         sensor_type: v.getUint8(26),
         frame: v.getUint8(27),
-    };
+    });
 }
 function decode_WATER_DEPTH(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'WATER_DEPTH',
+        _type: 'WATER_DEPTH',
         time_boot_ms: v.getUint32(0, true),
         lat: v.getInt32(4, true),
         lng: v.getInt32(8, true),
@@ -4658,92 +4771,100 @@ function decode_WATER_DEPTH(p) {
         temperature: v.getFloat32(32, true),
         id: v.getUint8(36),
         healthy: v.getUint8(37),
-    };
+    });
 }
 function decode_MCU_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MCU_STATUS',
+        _type: 'MCU_STATUS',
         MCU_temperature: v.getInt16(0, true),
         MCU_voltage: v.getUint16(2, true),
         MCU_voltage_min: v.getUint16(4, true),
         MCU_voltage_max: v.getUint16(6, true),
         id: v.getUint8(8),
-    };
+    });
 }
 function decode_ESC_TELEMETRY_13_TO_16(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ESC_TELEMETRY_13_TO_16',
+        _type: 'ESC_TELEMETRY_13_TO_16',
         voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
         current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
         totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
         rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
         count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
         temperature: p.slice(40, 44),
-    };
+    });
 }
 function decode_ESC_TELEMETRY_17_TO_20(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ESC_TELEMETRY_17_TO_20',
+        _type: 'ESC_TELEMETRY_17_TO_20',
         voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
         current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
         totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
         rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
         count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
         temperature: p.slice(40, 44),
-    };
+    });
 }
 function decode_ESC_TELEMETRY_21_TO_24(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ESC_TELEMETRY_21_TO_24',
+        _type: 'ESC_TELEMETRY_21_TO_24',
         voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
         current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
         totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
         rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
         count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
         temperature: p.slice(40, 44),
-    };
+    });
 }
 function decode_ESC_TELEMETRY_25_TO_28(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ESC_TELEMETRY_25_TO_28',
+        _type: 'ESC_TELEMETRY_25_TO_28',
         voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
         current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
         totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
         rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
         count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
         temperature: p.slice(40, 44),
-    };
+    });
 }
 function decode_ESC_TELEMETRY_29_TO_32(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ESC_TELEMETRY_29_TO_32',
+        _type: 'ESC_TELEMETRY_29_TO_32',
         voltage: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true)],
         current: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true)],
         totalcurrent: [v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true)],
         rpm: [v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
         count: [v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true)],
         temperature: p.slice(40, 44),
-    };
+    });
 }
 function decode_NAMED_VALUE_STRING(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'NAMED_VALUE_STRING',
+        _type: 'NAMED_VALUE_STRING',
         time_boot_ms: v.getUint32(0, true),
         name: decodeStr(p, 4, 10),
         value: decodeStr(p, 14, 64),
-    };
+    });
 }
 function decode_SYS_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SYS_STATUS',
+        _type: 'SYS_STATUS',
         onboard_control_sensors_present: v.getUint32(0, true),
         onboard_control_sensors_enabled: v.getUint32(4, true),
         onboard_control_sensors_health: v.getUint32(8, true),
@@ -4760,105 +4881,116 @@ function decode_SYS_STATUS(p) {
         onboard_control_sensors_present_extended: v.getUint32(31, true),
         onboard_control_sensors_enabled_extended: v.getUint32(35, true),
         onboard_control_sensors_health_extended: v.getUint32(39, true),
-    };
+    });
 }
 function decode_SYSTEM_TIME(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SYSTEM_TIME',
+        _type: 'SYSTEM_TIME',
         time_unix_usec: readU64(v, 0),
         time_boot_ms: v.getUint32(8, true),
-    };
+    });
 }
 function decode_PING(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PING',
+        _type: 'PING',
         time_usec: readU64(v, 0),
         seq: v.getUint32(8, true),
         target_system: v.getUint8(12),
         target_component: v.getUint8(13),
-    };
+    });
 }
 function decode_CHANGE_OPERATOR_CONTROL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CHANGE_OPERATOR_CONTROL',
+        _type: 'CHANGE_OPERATOR_CONTROL',
         target_system: v.getUint8(0),
         control_request: v.getUint8(1),
         version: v.getUint8(2),
         passkey: decodeStr(p, 3, 25),
-    };
+    });
 }
 function decode_CHANGE_OPERATOR_CONTROL_ACK(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CHANGE_OPERATOR_CONTROL_ACK',
+        _type: 'CHANGE_OPERATOR_CONTROL_ACK',
         gcs_system_id: v.getUint8(0),
         control_request: v.getUint8(1),
         ack: v.getUint8(2),
-    };
+    });
 }
 function decode_AUTH_KEY(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AUTH_KEY',
+        _type: 'AUTH_KEY',
         key: decodeStr(p, 0, 32),
-    };
+    });
 }
 function decode_SET_MODE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SET_MODE',
+        _type: 'SET_MODE',
         custom_mode: v.getUint32(0, true),
         target_system: v.getUint8(4),
         base_mode: v.getUint8(5),
-    };
+    });
 }
 function decode_PARAM_REQUEST_READ(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PARAM_REQUEST_READ',
+        _type: 'PARAM_REQUEST_READ',
         param_index: v.getInt16(0, true),
         target_system: v.getUint8(2),
         target_component: v.getUint8(3),
         param_id: decodeStr(p, 4, 16),
-    };
+    });
 }
 function decode_PARAM_REQUEST_LIST(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PARAM_REQUEST_LIST',
+        _type: 'PARAM_REQUEST_LIST',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
-    };
+    });
 }
 function decode_PARAM_VALUE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PARAM_VALUE',
+        _type: 'PARAM_VALUE',
         param_value: v.getFloat32(0, true),
         param_count: v.getUint16(4, true),
         param_index: v.getUint16(6, true),
         param_id: decodeStr(p, 8, 16),
         param_type: v.getUint8(24),
-    };
+    });
 }
 function decode_PARAM_SET(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PARAM_SET',
+        _type: 'PARAM_SET',
         param_value: v.getFloat32(0, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
         param_id: decodeStr(p, 6, 16),
         param_type: v.getUint8(22),
-    };
+    });
 }
 function decode_GPS_RAW_INT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GPS_RAW_INT',
+        _type: 'GPS_RAW_INT',
         time_usec: readU64(v, 0),
         lat: v.getInt32(8, true),
         lon: v.getInt32(12, true),
@@ -4875,24 +5007,26 @@ function decode_GPS_RAW_INT(p) {
         vel_acc: v.getUint32(42, true),
         hdg_acc: v.getUint32(46, true),
         yaw: v.getUint16(50, true),
-    };
+    });
 }
 function decode_GPS_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GPS_STATUS',
+        _type: 'GPS_STATUS',
         satellites_visible: v.getUint8(0),
         satellite_prn: p.slice(1, 21),
         satellite_used: p.slice(21, 41),
         satellite_elevation: p.slice(41, 61),
         satellite_azimuth: p.slice(61, 81),
         satellite_snr: p.slice(81, 101),
-    };
+    });
 }
 function decode_SCALED_IMU(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SCALED_IMU',
+        _type: 'SCALED_IMU',
         time_boot_ms: v.getUint32(0, true),
         xacc: v.getInt16(4, true),
         yacc: v.getInt16(6, true),
@@ -4904,12 +5038,13 @@ function decode_SCALED_IMU(p) {
         ymag: v.getInt16(18, true),
         zmag: v.getInt16(20, true),
         temperature: v.getInt16(22, true),
-    };
+    });
 }
 function decode_RAW_IMU(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RAW_IMU',
+        _type: 'RAW_IMU',
         time_usec: readU64(v, 0),
         xacc: v.getInt16(8, true),
         yacc: v.getInt16(10, true),
@@ -4922,34 +5057,37 @@ function decode_RAW_IMU(p) {
         zmag: v.getInt16(24, true),
         id: v.getUint8(26),
         temperature: v.getInt16(27, true),
-    };
+    });
 }
 function decode_RAW_PRESSURE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RAW_PRESSURE',
+        _type: 'RAW_PRESSURE',
         time_usec: readU64(v, 0),
         press_abs: v.getInt16(8, true),
         press_diff1: v.getInt16(10, true),
         press_diff2: v.getInt16(12, true),
         temperature: v.getInt16(14, true),
-    };
+    });
 }
 function decode_SCALED_PRESSURE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SCALED_PRESSURE',
+        _type: 'SCALED_PRESSURE',
         time_boot_ms: v.getUint32(0, true),
         press_abs: v.getFloat32(4, true),
         press_diff: v.getFloat32(8, true),
         temperature: v.getInt16(12, true),
         temperature_press_diff: v.getInt16(14, true),
-    };
+    });
 }
 function decode_ATTITUDE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ATTITUDE',
+        _type: 'ATTITUDE',
         time_boot_ms: v.getUint32(0, true),
         roll: v.getFloat32(4, true),
         pitch: v.getFloat32(8, true),
@@ -4957,12 +5095,13 @@ function decode_ATTITUDE(p) {
         rollspeed: v.getFloat32(16, true),
         pitchspeed: v.getFloat32(20, true),
         yawspeed: v.getFloat32(24, true),
-    };
+    });
 }
 function decode_ATTITUDE_QUATERNION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ATTITUDE_QUATERNION',
+        _type: 'ATTITUDE_QUATERNION',
         time_boot_ms: v.getUint32(0, true),
         q1: v.getFloat32(4, true),
         q2: v.getFloat32(8, true),
@@ -4972,12 +5111,13 @@ function decode_ATTITUDE_QUATERNION(p) {
         pitchspeed: v.getFloat32(24, true),
         yawspeed: v.getFloat32(28, true),
         repr_offset_q: [v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true)],
-    };
+    });
 }
 function decode_LOCAL_POSITION_NED(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOCAL_POSITION_NED',
+        _type: 'LOCAL_POSITION_NED',
         time_boot_ms: v.getUint32(0, true),
         x: v.getFloat32(4, true),
         y: v.getFloat32(8, true),
@@ -4985,12 +5125,13 @@ function decode_LOCAL_POSITION_NED(p) {
         vx: v.getFloat32(16, true),
         vy: v.getFloat32(20, true),
         vz: v.getFloat32(24, true),
-    };
+    });
 }
 function decode_RC_CHANNELS_SCALED(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RC_CHANNELS_SCALED',
+        _type: 'RC_CHANNELS_SCALED',
         time_boot_ms: v.getUint32(0, true),
         chan1_scaled: v.getInt16(4, true),
         chan2_scaled: v.getInt16(6, true),
@@ -5002,12 +5143,13 @@ function decode_RC_CHANNELS_SCALED(p) {
         chan8_scaled: v.getInt16(18, true),
         port: v.getUint8(20),
         rssi: v.getUint8(21),
-    };
+    });
 }
 function decode_RC_CHANNELS_RAW(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RC_CHANNELS_RAW',
+        _type: 'RC_CHANNELS_RAW',
         time_boot_ms: v.getUint32(0, true),
         chan1_raw: v.getUint16(4, true),
         chan2_raw: v.getUint16(6, true),
@@ -5019,12 +5161,13 @@ function decode_RC_CHANNELS_RAW(p) {
         chan8_raw: v.getUint16(18, true),
         port: v.getUint8(20),
         rssi: v.getUint8(21),
-    };
+    });
 }
 function decode_SERVO_OUTPUT_RAW(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SERVO_OUTPUT_RAW',
+        _type: 'SERVO_OUTPUT_RAW',
         time_usec: v.getUint32(0, true),
         servo1_raw: v.getUint16(4, true),
         servo2_raw: v.getUint16(6, true),
@@ -5043,34 +5186,37 @@ function decode_SERVO_OUTPUT_RAW(p) {
         servo14_raw: v.getUint16(31, true),
         servo15_raw: v.getUint16(33, true),
         servo16_raw: v.getUint16(35, true),
-    };
+    });
 }
 function decode_MISSION_REQUEST_PARTIAL_LIST(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_REQUEST_PARTIAL_LIST',
+        _type: 'MISSION_REQUEST_PARTIAL_LIST',
         start_index: v.getInt16(0, true),
         end_index: v.getInt16(2, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
         mission_type: v.getUint8(6),
-    };
+    });
 }
 function decode_MISSION_WRITE_PARTIAL_LIST(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_WRITE_PARTIAL_LIST',
+        _type: 'MISSION_WRITE_PARTIAL_LIST',
         start_index: v.getInt16(0, true),
         end_index: v.getInt16(2, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
         mission_type: v.getUint8(6),
-    };
+    });
 }
 function decode_MISSION_ITEM(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_ITEM',
+        _type: 'MISSION_ITEM',
         param1: v.getFloat32(0, true),
         param2: v.getFloat32(4, true),
         param3: v.getFloat32(8, true),
@@ -5086,107 +5232,118 @@ function decode_MISSION_ITEM(p) {
         current: v.getUint8(35),
         autocontinue: v.getUint8(36),
         mission_type: v.getUint8(37),
-    };
+    });
 }
 function decode_MISSION_REQUEST(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_REQUEST',
+        _type: 'MISSION_REQUEST',
         seq: v.getUint16(0, true),
         target_system: v.getUint8(2),
         target_component: v.getUint8(3),
         mission_type: v.getUint8(4),
-    };
+    });
 }
 function decode_MISSION_SET_CURRENT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_SET_CURRENT',
+        _type: 'MISSION_SET_CURRENT',
         seq: v.getUint16(0, true),
         target_system: v.getUint8(2),
         target_component: v.getUint8(3),
-    };
+    });
 }
 function decode_MISSION_CURRENT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_CURRENT',
+        _type: 'MISSION_CURRENT',
         seq: v.getUint16(0, true),
         total: v.getUint16(2, true),
         mission_state: v.getUint8(4),
         mission_mode: v.getUint8(5),
-    };
+    });
 }
 function decode_MISSION_REQUEST_LIST(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_REQUEST_LIST',
+        _type: 'MISSION_REQUEST_LIST',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         mission_type: v.getUint8(2),
-    };
+    });
 }
 function decode_MISSION_COUNT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_COUNT',
+        _type: 'MISSION_COUNT',
         count: v.getUint16(0, true),
         target_system: v.getUint8(2),
         target_component: v.getUint8(3),
         mission_type: v.getUint8(4),
-    };
+    });
 }
 function decode_MISSION_CLEAR_ALL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_CLEAR_ALL',
+        _type: 'MISSION_CLEAR_ALL',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         mission_type: v.getUint8(2),
-    };
+    });
 }
 function decode_MISSION_ITEM_REACHED(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_ITEM_REACHED',
+        _type: 'MISSION_ITEM_REACHED',
         seq: v.getUint16(0, true),
-    };
+    });
 }
 function decode_MISSION_ACK(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_ACK',
+        _type: 'MISSION_ACK',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         type: v.getUint8(2),
         mission_type: v.getUint8(3),
-    };
+    });
 }
 function decode_SET_GPS_GLOBAL_ORIGIN(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SET_GPS_GLOBAL_ORIGIN',
+        _type: 'SET_GPS_GLOBAL_ORIGIN',
         latitude: v.getInt32(0, true),
         longitude: v.getInt32(4, true),
         altitude: v.getInt32(8, true),
         target_system: v.getUint8(12),
         time_usec: readU64(v, 13),
-    };
+    });
 }
 function decode_GPS_GLOBAL_ORIGIN(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GPS_GLOBAL_ORIGIN',
+        _type: 'GPS_GLOBAL_ORIGIN',
         latitude: v.getInt32(0, true),
         longitude: v.getInt32(4, true),
         altitude: v.getInt32(8, true),
         time_usec: readU64(v, 12),
-    };
+    });
 }
 function decode_PARAM_MAP_RC(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PARAM_MAP_RC',
+        _type: 'PARAM_MAP_RC',
         param_value0: v.getFloat32(0, true),
         scale: v.getFloat32(4, true),
         param_value_min: v.getFloat32(8, true),
@@ -5196,22 +5353,24 @@ function decode_PARAM_MAP_RC(p) {
         target_component: v.getUint8(19),
         param_id: decodeStr(p, 20, 16),
         parameter_rc_channel_index: v.getUint8(36),
-    };
+    });
 }
 function decode_MISSION_REQUEST_INT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_REQUEST_INT',
+        _type: 'MISSION_REQUEST_INT',
         seq: v.getUint16(0, true),
         target_system: v.getUint8(2),
         target_component: v.getUint8(3),
         mission_type: v.getUint8(4),
-    };
+    });
 }
 function decode_SAFETY_SET_ALLOWED_AREA(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SAFETY_SET_ALLOWED_AREA',
+        _type: 'SAFETY_SET_ALLOWED_AREA',
         p1x: v.getFloat32(0, true),
         p1y: v.getFloat32(4, true),
         p1z: v.getFloat32(8, true),
@@ -5221,12 +5380,13 @@ function decode_SAFETY_SET_ALLOWED_AREA(p) {
         target_system: v.getUint8(24),
         target_component: v.getUint8(25),
         frame: v.getUint8(26),
-    };
+    });
 }
 function decode_SAFETY_ALLOWED_AREA(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SAFETY_ALLOWED_AREA',
+        _type: 'SAFETY_ALLOWED_AREA',
         p1x: v.getFloat32(0, true),
         p1y: v.getFloat32(4, true),
         p1z: v.getFloat32(8, true),
@@ -5234,24 +5394,26 @@ function decode_SAFETY_ALLOWED_AREA(p) {
         p2y: v.getFloat32(16, true),
         p2z: v.getFloat32(20, true),
         frame: v.getUint8(24),
-    };
+    });
 }
 function decode_ATTITUDE_QUATERNION_COV(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ATTITUDE_QUATERNION_COV',
+        _type: 'ATTITUDE_QUATERNION_COV',
         time_usec: readU64(v, 0),
         q: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true)],
         rollspeed: v.getFloat32(24, true),
         pitchspeed: v.getFloat32(28, true),
         yawspeed: v.getFloat32(32, true),
         covariance: [v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true)],
-    };
+    });
 }
 function decode_NAV_CONTROLLER_OUTPUT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'NAV_CONTROLLER_OUTPUT',
+        _type: 'NAV_CONTROLLER_OUTPUT',
         nav_roll: v.getFloat32(0, true),
         nav_pitch: v.getFloat32(4, true),
         alt_error: v.getFloat32(8, true),
@@ -5260,12 +5422,13 @@ function decode_NAV_CONTROLLER_OUTPUT(p) {
         nav_bearing: v.getInt16(20, true),
         target_bearing: v.getInt16(22, true),
         wp_dist: v.getUint16(24, true),
-    };
+    });
 }
 function decode_GLOBAL_POSITION_INT_COV(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GLOBAL_POSITION_INT_COV',
+        _type: 'GLOBAL_POSITION_INT_COV',
         time_usec: readU64(v, 0),
         lat: v.getInt32(8, true),
         lon: v.getInt32(12, true),
@@ -5276,12 +5439,13 @@ function decode_GLOBAL_POSITION_INT_COV(p) {
         vz: v.getFloat32(32, true),
         covariance: [v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true), v.getFloat32(116, true), v.getFloat32(120, true), v.getFloat32(124, true), v.getFloat32(128, true), v.getFloat32(132, true), v.getFloat32(136, true), v.getFloat32(140, true), v.getFloat32(144, true), v.getFloat32(148, true), v.getFloat32(152, true), v.getFloat32(156, true), v.getFloat32(160, true), v.getFloat32(164, true), v.getFloat32(168, true), v.getFloat32(172, true), v.getFloat32(176, true)],
         estimator_type: v.getUint8(180),
-    };
+    });
 }
 function decode_LOCAL_POSITION_NED_COV(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOCAL_POSITION_NED_COV',
+        _type: 'LOCAL_POSITION_NED_COV',
         time_usec: readU64(v, 0),
         x: v.getFloat32(8, true),
         y: v.getFloat32(12, true),
@@ -5294,12 +5458,13 @@ function decode_LOCAL_POSITION_NED_COV(p) {
         az: v.getFloat32(40, true),
         covariance: [v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true), v.getFloat32(116, true), v.getFloat32(120, true), v.getFloat32(124, true), v.getFloat32(128, true), v.getFloat32(132, true), v.getFloat32(136, true), v.getFloat32(140, true), v.getFloat32(144, true), v.getFloat32(148, true), v.getFloat32(152, true), v.getFloat32(156, true), v.getFloat32(160, true), v.getFloat32(164, true), v.getFloat32(168, true), v.getFloat32(172, true), v.getFloat32(176, true), v.getFloat32(180, true), v.getFloat32(184, true), v.getFloat32(188, true), v.getFloat32(192, true), v.getFloat32(196, true), v.getFloat32(200, true), v.getFloat32(204, true), v.getFloat32(208, true), v.getFloat32(212, true), v.getFloat32(216, true), v.getFloat32(220, true)],
         estimator_type: v.getUint8(224),
-    };
+    });
 }
 function decode_RC_CHANNELS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RC_CHANNELS',
+        _type: 'RC_CHANNELS',
         time_boot_ms: v.getUint32(0, true),
         chan1_raw: v.getUint16(4, true),
         chan2_raw: v.getUint16(6, true),
@@ -5321,32 +5486,35 @@ function decode_RC_CHANNELS(p) {
         chan18_raw: v.getUint16(38, true),
         chancount: v.getUint8(40),
         rssi: v.getUint8(41),
-    };
+    });
 }
 function decode_REQUEST_DATA_STREAM(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'REQUEST_DATA_STREAM',
+        _type: 'REQUEST_DATA_STREAM',
         req_message_rate: v.getUint16(0, true),
         target_system: v.getUint8(2),
         target_component: v.getUint8(3),
         req_stream_id: v.getUint8(4),
         start_stop: v.getUint8(5),
-    };
+    });
 }
 function decode_DATA_STREAM(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DATA_STREAM',
+        _type: 'DATA_STREAM',
         message_rate: v.getUint16(0, true),
         stream_id: v.getUint8(2),
         on_off: v.getUint8(3),
-    };
+    });
 }
 function decode_MANUAL_CONTROL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MANUAL_CONTROL',
+        _type: 'MANUAL_CONTROL',
         x: v.getInt16(0, true),
         y: v.getInt16(2, true),
         z: v.getInt16(4, true),
@@ -5363,12 +5531,13 @@ function decode_MANUAL_CONTROL(p) {
         aux4: v.getInt16(24, true),
         aux5: v.getInt16(26, true),
         aux6: v.getInt16(28, true),
-    };
+    });
 }
 function decode_RC_CHANNELS_OVERRIDE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RC_CHANNELS_OVERRIDE',
+        _type: 'RC_CHANNELS_OVERRIDE',
         chan1_raw: v.getUint16(0, true),
         chan2_raw: v.getUint16(2, true),
         chan3_raw: v.getUint16(4, true),
@@ -5389,12 +5558,13 @@ function decode_RC_CHANNELS_OVERRIDE(p) {
         chan16_raw: v.getUint16(32, true),
         chan17_raw: v.getUint16(34, true),
         chan18_raw: v.getUint16(36, true),
-    };
+    });
 }
 function decode_MISSION_ITEM_INT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MISSION_ITEM_INT',
+        _type: 'MISSION_ITEM_INT',
         param1: v.getFloat32(0, true),
         param2: v.getFloat32(4, true),
         param3: v.getFloat32(8, true),
@@ -5410,24 +5580,26 @@ function decode_MISSION_ITEM_INT(p) {
         current: v.getUint8(35),
         autocontinue: v.getUint8(36),
         mission_type: v.getUint8(37),
-    };
+    });
 }
 function decode_VFR_HUD(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'VFR_HUD',
+        _type: 'VFR_HUD',
         airspeed: v.getFloat32(0, true),
         groundspeed: v.getFloat32(4, true),
         alt: v.getFloat32(8, true),
         climb: v.getFloat32(12, true),
         heading: v.getInt16(16, true),
         throttle: v.getUint16(18, true),
-    };
+    });
 }
 function decode_COMMAND_INT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'COMMAND_INT',
+        _type: 'COMMAND_INT',
         param1: v.getFloat32(0, true),
         param2: v.getFloat32(4, true),
         param3: v.getFloat32(8, true),
@@ -5441,12 +5613,13 @@ function decode_COMMAND_INT(p) {
         frame: v.getUint8(32),
         current: v.getUint8(33),
         autocontinue: v.getUint8(34),
-    };
+    });
 }
 function decode_COMMAND_LONG(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'COMMAND_LONG',
+        _type: 'COMMAND_LONG',
         param1: v.getFloat32(0, true),
         param2: v.getFloat32(4, true),
         param3: v.getFloat32(8, true),
@@ -5458,24 +5631,26 @@ function decode_COMMAND_LONG(p) {
         target_system: v.getUint8(30),
         target_component: v.getUint8(31),
         confirmation: v.getUint8(32),
-    };
+    });
 }
 function decode_COMMAND_ACK(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'COMMAND_ACK',
+        _type: 'COMMAND_ACK',
         command: v.getUint16(0, true),
         result: v.getUint8(2),
         progress: v.getUint8(3),
         result_param2: v.getInt32(4, true),
         target_system: v.getUint8(8),
         target_component: v.getUint8(9),
-    };
+    });
 }
 function decode_MANUAL_SETPOINT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MANUAL_SETPOINT',
+        _type: 'MANUAL_SETPOINT',
         time_boot_ms: v.getUint32(0, true),
         roll: v.getFloat32(4, true),
         pitch: v.getFloat32(8, true),
@@ -5483,12 +5658,13 @@ function decode_MANUAL_SETPOINT(p) {
         thrust: v.getFloat32(16, true),
         mode_switch: v.getUint8(20),
         manual_override_switch: v.getUint8(21),
-    };
+    });
 }
 function decode_SET_ATTITUDE_TARGET(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SET_ATTITUDE_TARGET',
+        _type: 'SET_ATTITUDE_TARGET',
         time_boot_ms: v.getUint32(0, true),
         q: [v.getFloat32(4, true), v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true)],
         body_roll_rate: v.getFloat32(20, true),
@@ -5498,12 +5674,13 @@ function decode_SET_ATTITUDE_TARGET(p) {
         target_system: v.getUint8(36),
         target_component: v.getUint8(37),
         type_mask: v.getUint8(38),
-    };
+    });
 }
 function decode_ATTITUDE_TARGET(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ATTITUDE_TARGET',
+        _type: 'ATTITUDE_TARGET',
         time_boot_ms: v.getUint32(0, true),
         q: [v.getFloat32(4, true), v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true)],
         body_roll_rate: v.getFloat32(20, true),
@@ -5511,12 +5688,13 @@ function decode_ATTITUDE_TARGET(p) {
         body_yaw_rate: v.getFloat32(28, true),
         thrust: v.getFloat32(32, true),
         type_mask: v.getUint8(36),
-    };
+    });
 }
 function decode_SET_POSITION_TARGET_LOCAL_NED(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SET_POSITION_TARGET_LOCAL_NED',
+        _type: 'SET_POSITION_TARGET_LOCAL_NED',
         time_boot_ms: v.getUint32(0, true),
         x: v.getFloat32(4, true),
         y: v.getFloat32(8, true),
@@ -5533,12 +5711,13 @@ function decode_SET_POSITION_TARGET_LOCAL_NED(p) {
         target_system: v.getUint8(50),
         target_component: v.getUint8(51),
         coordinate_frame: v.getUint8(52),
-    };
+    });
 }
 function decode_POSITION_TARGET_LOCAL_NED(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'POSITION_TARGET_LOCAL_NED',
+        _type: 'POSITION_TARGET_LOCAL_NED',
         time_boot_ms: v.getUint32(0, true),
         x: v.getFloat32(4, true),
         y: v.getFloat32(8, true),
@@ -5553,12 +5732,13 @@ function decode_POSITION_TARGET_LOCAL_NED(p) {
         yaw_rate: v.getFloat32(44, true),
         type_mask: v.getUint16(48, true),
         coordinate_frame: v.getUint8(50),
-    };
+    });
 }
 function decode_SET_POSITION_TARGET_GLOBAL_INT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SET_POSITION_TARGET_GLOBAL_INT',
+        _type: 'SET_POSITION_TARGET_GLOBAL_INT',
         time_boot_ms: v.getUint32(0, true),
         lat_int: v.getInt32(4, true),
         lon_int: v.getInt32(8, true),
@@ -5575,12 +5755,13 @@ function decode_SET_POSITION_TARGET_GLOBAL_INT(p) {
         target_system: v.getUint8(50),
         target_component: v.getUint8(51),
         coordinate_frame: v.getUint8(52),
-    };
+    });
 }
 function decode_POSITION_TARGET_GLOBAL_INT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'POSITION_TARGET_GLOBAL_INT',
+        _type: 'POSITION_TARGET_GLOBAL_INT',
         time_boot_ms: v.getUint32(0, true),
         lat_int: v.getInt32(4, true),
         lon_int: v.getInt32(8, true),
@@ -5595,12 +5776,13 @@ function decode_POSITION_TARGET_GLOBAL_INT(p) {
         yaw_rate: v.getFloat32(44, true),
         type_mask: v.getUint16(48, true),
         coordinate_frame: v.getUint8(50),
-    };
+    });
 }
 function decode_LOCAL_POSITION_NED_SYSTEM_GLOBAL_OFFSET(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOCAL_POSITION_NED_SYSTEM_GLOBAL_OFFSET',
+        _type: 'LOCAL_POSITION_NED_SYSTEM_GLOBAL_OFFSET',
         time_boot_ms: v.getUint32(0, true),
         x: v.getFloat32(4, true),
         y: v.getFloat32(8, true),
@@ -5608,12 +5790,13 @@ function decode_LOCAL_POSITION_NED_SYSTEM_GLOBAL_OFFSET(p) {
         roll: v.getFloat32(16, true),
         pitch: v.getFloat32(20, true),
         yaw: v.getFloat32(24, true),
-    };
+    });
 }
 function decode_HIL_STATE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HIL_STATE',
+        _type: 'HIL_STATE',
         time_usec: readU64(v, 0),
         roll: v.getFloat32(8, true),
         pitch: v.getFloat32(12, true),
@@ -5630,12 +5813,13 @@ function decode_HIL_STATE(p) {
         xacc: v.getInt16(50, true),
         yacc: v.getInt16(52, true),
         zacc: v.getInt16(54, true),
-    };
+    });
 }
 function decode_HIL_CONTROLS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HIL_CONTROLS',
+        _type: 'HIL_CONTROLS',
         time_usec: readU64(v, 0),
         roll_ailerons: v.getFloat32(8, true),
         pitch_elevator: v.getFloat32(12, true),
@@ -5647,12 +5831,13 @@ function decode_HIL_CONTROLS(p) {
         aux4: v.getFloat32(36, true),
         mode: v.getUint8(40),
         nav_mode: v.getUint8(41),
-    };
+    });
 }
 function decode_HIL_RC_INPUTS_RAW(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HIL_RC_INPUTS_RAW',
+        _type: 'HIL_RC_INPUTS_RAW',
         time_usec: readU64(v, 0),
         chan1_raw: v.getUint16(8, true),
         chan2_raw: v.getUint16(10, true),
@@ -5667,22 +5852,24 @@ function decode_HIL_RC_INPUTS_RAW(p) {
         chan11_raw: v.getUint16(28, true),
         chan12_raw: v.getUint16(30, true),
         rssi: v.getUint8(32),
-    };
+    });
 }
 function decode_HIL_ACTUATOR_CONTROLS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HIL_ACTUATOR_CONTROLS',
+        _type: 'HIL_ACTUATOR_CONTROLS',
         time_usec: readU64(v, 0),
         flags: readU64(v, 8),
         controls: [v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true)],
         mode: v.getUint8(80),
-    };
+    });
 }
 function decode_OPTICAL_FLOW(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OPTICAL_FLOW',
+        _type: 'OPTICAL_FLOW',
         time_usec: readU64(v, 0),
         flow_comp_m_x: v.getFloat32(8, true),
         flow_comp_m_y: v.getFloat32(12, true),
@@ -5693,12 +5880,13 @@ function decode_OPTICAL_FLOW(p) {
         quality: v.getUint8(25),
         flow_rate_x: v.getFloat32(26, true),
         flow_rate_y: v.getFloat32(30, true),
-    };
+    });
 }
 function decode_GLOBAL_VISION_POSITION_ESTIMATE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GLOBAL_VISION_POSITION_ESTIMATE',
+        _type: 'GLOBAL_VISION_POSITION_ESTIMATE',
         usec: readU64(v, 0),
         x: v.getFloat32(8, true),
         y: v.getFloat32(12, true),
@@ -5708,12 +5896,13 @@ function decode_GLOBAL_VISION_POSITION_ESTIMATE(p) {
         yaw: v.getFloat32(28, true),
         covariance: [v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true)],
         reset_counter: v.getUint8(116),
-    };
+    });
 }
 function decode_VISION_POSITION_ESTIMATE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'VISION_POSITION_ESTIMATE',
+        _type: 'VISION_POSITION_ESTIMATE',
         usec: readU64(v, 0),
         x: v.getFloat32(8, true),
         y: v.getFloat32(12, true),
@@ -5723,24 +5912,26 @@ function decode_VISION_POSITION_ESTIMATE(p) {
         yaw: v.getFloat32(28, true),
         covariance: [v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true)],
         reset_counter: v.getUint8(116),
-    };
+    });
 }
 function decode_VISION_SPEED_ESTIMATE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'VISION_SPEED_ESTIMATE',
+        _type: 'VISION_SPEED_ESTIMATE',
         usec: readU64(v, 0),
         x: v.getFloat32(8, true),
         y: v.getFloat32(12, true),
         z: v.getFloat32(16, true),
         covariance: [v.getFloat32(20, true), v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true)],
         reset_counter: v.getUint8(56),
-    };
+    });
 }
 function decode_VICON_POSITION_ESTIMATE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'VICON_POSITION_ESTIMATE',
+        _type: 'VICON_POSITION_ESTIMATE',
         usec: readU64(v, 0),
         x: v.getFloat32(8, true),
         y: v.getFloat32(12, true),
@@ -5749,12 +5940,13 @@ function decode_VICON_POSITION_ESTIMATE(p) {
         pitch: v.getFloat32(24, true),
         yaw: v.getFloat32(28, true),
         covariance: [v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true)],
-    };
+    });
 }
 function decode_HIGHRES_IMU(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HIGHRES_IMU',
+        _type: 'HIGHRES_IMU',
         time_usec: readU64(v, 0),
         xacc: v.getFloat32(8, true),
         yacc: v.getFloat32(12, true),
@@ -5771,12 +5963,13 @@ function decode_HIGHRES_IMU(p) {
         temperature: v.getFloat32(56, true),
         fields_updated: v.getUint16(60, true),
         id: v.getUint8(62),
-    };
+    });
 }
 function decode_OPTICAL_FLOW_RAD(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OPTICAL_FLOW_RAD',
+        _type: 'OPTICAL_FLOW_RAD',
         time_usec: readU64(v, 0),
         integration_time_us: v.getUint32(8, true),
         integrated_x: v.getFloat32(12, true),
@@ -5789,12 +5982,13 @@ function decode_OPTICAL_FLOW_RAD(p) {
         temperature: v.getInt16(40, true),
         sensor_id: v.getUint8(42),
         quality: v.getUint8(43),
-    };
+    });
 }
 function decode_HIL_SENSOR(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HIL_SENSOR',
+        _type: 'HIL_SENSOR',
         time_usec: readU64(v, 0),
         xacc: v.getFloat32(8, true),
         yacc: v.getFloat32(12, true),
@@ -5811,12 +6005,13 @@ function decode_HIL_SENSOR(p) {
         temperature: v.getFloat32(56, true),
         fields_updated: v.getUint32(60, true),
         id: v.getUint8(64),
-    };
+    });
 }
 function decode_SIM_STATE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SIM_STATE',
+        _type: 'SIM_STATE',
         q1: v.getFloat32(0, true),
         q2: v.getFloat32(4, true),
         q3: v.getFloat32(8, true),
@@ -5840,12 +6035,13 @@ function decode_SIM_STATE(p) {
         vd: v.getFloat32(80, true),
         lat_int: v.getInt32(84, true),
         lon_int: v.getInt32(88, true),
-    };
+    });
 }
 function decode_RADIO_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RADIO_STATUS',
+        _type: 'RADIO_STATUS',
         rxerrors: v.getUint16(0, true),
         fixed: v.getUint16(2, true),
         rssi: v.getUint8(4),
@@ -5853,38 +6049,42 @@ function decode_RADIO_STATUS(p) {
         txbuf: v.getUint8(6),
         noise: v.getUint8(7),
         remnoise: v.getUint8(8),
-    };
+    });
 }
 function decode_FILE_TRANSFER_PROTOCOL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'FILE_TRANSFER_PROTOCOL',
+        _type: 'FILE_TRANSFER_PROTOCOL',
         target_network: v.getUint8(0),
         target_system: v.getUint8(1),
         target_component: v.getUint8(2),
         payload: p.slice(3, 254),
-    };
+    });
 }
 function decode_TIMESYNC(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'TIMESYNC',
+        _type: 'TIMESYNC',
         tc1: readI64(v, 0),
         ts1: readI64(v, 8),
-    };
+    });
 }
 function decode_CAMERA_TRIGGER(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAMERA_TRIGGER',
+        _type: 'CAMERA_TRIGGER',
         time_usec: readU64(v, 0),
         seq: v.getUint32(8, true),
-    };
+    });
 }
 function decode_HIL_GPS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HIL_GPS',
+        _type: 'HIL_GPS',
         time_usec: readU64(v, 0),
         lat: v.getInt32(8, true),
         lon: v.getInt32(12, true),
@@ -5900,12 +6100,13 @@ function decode_HIL_GPS(p) {
         satellites_visible: v.getUint8(35),
         id: v.getUint8(36),
         yaw: v.getUint16(37, true),
-    };
+    });
 }
 function decode_HIL_OPTICAL_FLOW(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HIL_OPTICAL_FLOW',
+        _type: 'HIL_OPTICAL_FLOW',
         time_usec: readU64(v, 0),
         integration_time_us: v.getUint32(8, true),
         integrated_x: v.getFloat32(12, true),
@@ -5918,12 +6119,13 @@ function decode_HIL_OPTICAL_FLOW(p) {
         temperature: v.getInt16(40, true),
         sensor_id: v.getUint8(42),
         quality: v.getUint8(43),
-    };
+    });
 }
 function decode_HIL_STATE_QUATERNION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HIL_STATE_QUATERNION',
+        _type: 'HIL_STATE_QUATERNION',
         time_usec: readU64(v, 0),
         attitude_quaternion: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true)],
         rollspeed: v.getFloat32(24, true),
@@ -5940,12 +6142,13 @@ function decode_HIL_STATE_QUATERNION(p) {
         xacc: v.getInt16(58, true),
         yacc: v.getInt16(60, true),
         zacc: v.getInt16(62, true),
-    };
+    });
 }
 function decode_SCALED_IMU2(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SCALED_IMU2',
+        _type: 'SCALED_IMU2',
         time_boot_ms: v.getUint32(0, true),
         xacc: v.getInt16(4, true),
         yacc: v.getInt16(6, true),
@@ -5957,80 +6160,88 @@ function decode_SCALED_IMU2(p) {
         ymag: v.getInt16(18, true),
         zmag: v.getInt16(20, true),
         temperature: v.getInt16(22, true),
-    };
+    });
 }
 function decode_LOG_REQUEST_LIST(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOG_REQUEST_LIST',
+        _type: 'LOG_REQUEST_LIST',
         start: v.getUint16(0, true),
         end: v.getUint16(2, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
-    };
+    });
 }
 function decode_LOG_ENTRY(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOG_ENTRY',
+        _type: 'LOG_ENTRY',
         time_utc: v.getUint32(0, true),
         size: v.getUint32(4, true),
         id: v.getUint16(8, true),
         num_logs: v.getUint16(10, true),
         last_log_num: v.getUint16(12, true),
-    };
+    });
 }
 function decode_LOG_REQUEST_DATA(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOG_REQUEST_DATA',
+        _type: 'LOG_REQUEST_DATA',
         ofs: v.getUint32(0, true),
         count: v.getUint32(4, true),
         id: v.getUint16(8, true),
         target_system: v.getUint8(10),
         target_component: v.getUint8(11),
-    };
+    });
 }
 function decode_LOG_DATA(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOG_DATA',
+        _type: 'LOG_DATA',
         ofs: v.getUint32(0, true),
         id: v.getUint16(4, true),
         count: v.getUint8(6),
         data: p.slice(7, 97),
-    };
+    });
 }
 function decode_LOG_ERASE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOG_ERASE',
+        _type: 'LOG_ERASE',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
-    };
+    });
 }
 function decode_LOG_REQUEST_END(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOG_REQUEST_END',
+        _type: 'LOG_REQUEST_END',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
-    };
+    });
 }
 function decode_GPS_INJECT_DATA(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GPS_INJECT_DATA',
+        _type: 'GPS_INJECT_DATA',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         len: v.getUint8(2),
         data: p.slice(3, 113),
-    };
+    });
 }
 function decode_GPS2_RAW(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GPS2_RAW',
+        _type: 'GPS2_RAW',
         time_usec: readU64(v, 0),
         lat: v.getInt32(8, true),
         lon: v.getInt32(12, true),
@@ -6049,33 +6260,36 @@ function decode_GPS2_RAW(p) {
         v_acc: v.getUint32(45, true),
         vel_acc: v.getUint32(49, true),
         hdg_acc: v.getUint32(53, true),
-    };
+    });
 }
 function decode_POWER_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'POWER_STATUS',
+        _type: 'POWER_STATUS',
         Vcc: v.getUint16(0, true),
         Vservo: v.getUint16(2, true),
         flags: v.getUint16(4, true),
-    };
+    });
 }
 function decode_SERIAL_CONTROL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SERIAL_CONTROL',
+        _type: 'SERIAL_CONTROL',
         baudrate: v.getUint32(0, true),
         timeout: v.getUint16(4, true),
         device: v.getUint8(6),
         flags: v.getUint8(7),
         count: v.getUint8(8),
         data: p.slice(9, 79),
-    };
+    });
 }
 function decode_GPS_RTK(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GPS_RTK',
+        _type: 'GPS_RTK',
         time_last_baseline_ms: v.getUint32(0, true),
         tow: v.getUint32(4, true),
         baseline_a_mm: v.getInt32(8, true),
@@ -6089,12 +6303,13 @@ function decode_GPS_RTK(p) {
         rtk_rate: v.getUint8(32),
         nsats: v.getUint8(33),
         baseline_coords_type: v.getUint8(34),
-    };
+    });
 }
 function decode_GPS2_RTK(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GPS2_RTK',
+        _type: 'GPS2_RTK',
         time_last_baseline_ms: v.getUint32(0, true),
         tow: v.getUint32(4, true),
         baseline_a_mm: v.getInt32(8, true),
@@ -6108,12 +6323,13 @@ function decode_GPS2_RTK(p) {
         rtk_rate: v.getUint8(32),
         nsats: v.getUint8(33),
         baseline_coords_type: v.getUint8(34),
-    };
+    });
 }
 function decode_SCALED_IMU3(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SCALED_IMU3',
+        _type: 'SCALED_IMU3',
         time_boot_ms: v.getUint32(0, true),
         xacc: v.getInt16(4, true),
         yacc: v.getInt16(6, true),
@@ -6125,12 +6341,13 @@ function decode_SCALED_IMU3(p) {
         ymag: v.getInt16(18, true),
         zmag: v.getInt16(20, true),
         temperature: v.getInt16(22, true),
-    };
+    });
 }
 function decode_DATA_TRANSMISSION_HANDSHAKE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DATA_TRANSMISSION_HANDSHAKE',
+        _type: 'DATA_TRANSMISSION_HANDSHAKE',
         size: v.getUint32(0, true),
         width: v.getUint16(4, true),
         height: v.getUint16(6, true),
@@ -6138,20 +6355,22 @@ function decode_DATA_TRANSMISSION_HANDSHAKE(p) {
         type: v.getUint8(10),
         payload: v.getUint8(11),
         jpg_quality: v.getUint8(12),
-    };
+    });
 }
 function decode_ENCAPSULATED_DATA(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ENCAPSULATED_DATA',
+        _type: 'ENCAPSULATED_DATA',
         seqnr: v.getUint16(0, true),
         data: p.slice(2, 255),
-    };
+    });
 }
 function decode_DISTANCE_SENSOR(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DISTANCE_SENSOR',
+        _type: 'DISTANCE_SENSOR',
         time_boot_ms: v.getUint32(0, true),
         min_distance: v.getUint16(4, true),
         max_distance: v.getUint16(6, true),
@@ -6164,41 +6383,45 @@ function decode_DISTANCE_SENSOR(p) {
         vertical_fov: v.getFloat32(18, true),
         quaternion: [v.getFloat32(22, true), v.getFloat32(26, true), v.getFloat32(30, true), v.getFloat32(34, true)],
         signal_quality: v.getUint8(38),
-    };
+    });
 }
 function decode_TERRAIN_REQUEST(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'TERRAIN_REQUEST',
+        _type: 'TERRAIN_REQUEST',
         mask: readU64(v, 0),
         lat: v.getInt32(8, true),
         lon: v.getInt32(12, true),
         grid_spacing: v.getUint16(16, true),
-    };
+    });
 }
 function decode_TERRAIN_DATA(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'TERRAIN_DATA',
+        _type: 'TERRAIN_DATA',
         lat: v.getInt32(0, true),
         lon: v.getInt32(4, true),
         grid_spacing: v.getUint16(8, true),
         data: [v.getInt16(10, true), v.getInt16(12, true), v.getInt16(14, true), v.getInt16(16, true), v.getInt16(18, true), v.getInt16(20, true), v.getInt16(22, true), v.getInt16(24, true), v.getInt16(26, true), v.getInt16(28, true), v.getInt16(30, true), v.getInt16(32, true), v.getInt16(34, true), v.getInt16(36, true), v.getInt16(38, true), v.getInt16(40, true)],
         gridbit: v.getUint8(42),
-    };
+    });
 }
 function decode_TERRAIN_CHECK(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'TERRAIN_CHECK',
+        _type: 'TERRAIN_CHECK',
         lat: v.getInt32(0, true),
         lon: v.getInt32(4, true),
-    };
+    });
 }
 function decode_TERRAIN_REPORT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'TERRAIN_REPORT',
+        _type: 'TERRAIN_REPORT',
         lat: v.getInt32(0, true),
         lon: v.getInt32(4, true),
         terrain_height: v.getFloat32(8, true),
@@ -6206,55 +6429,60 @@ function decode_TERRAIN_REPORT(p) {
         spacing: v.getUint16(16, true),
         pending: v.getUint16(18, true),
         loaded: v.getUint16(20, true),
-    };
+    });
 }
 function decode_SCALED_PRESSURE2(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SCALED_PRESSURE2',
+        _type: 'SCALED_PRESSURE2',
         time_boot_ms: v.getUint32(0, true),
         press_abs: v.getFloat32(4, true),
         press_diff: v.getFloat32(8, true),
         temperature: v.getInt16(12, true),
         temperature_press_diff: v.getInt16(14, true),
-    };
+    });
 }
 function decode_ATT_POS_MOCAP(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ATT_POS_MOCAP',
+        _type: 'ATT_POS_MOCAP',
         time_usec: readU64(v, 0),
         q: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true)],
         x: v.getFloat32(24, true),
         y: v.getFloat32(28, true),
         z: v.getFloat32(32, true),
         covariance: [v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true), v.getFloat32(116, true)],
-    };
+    });
 }
 function decode_SET_ACTUATOR_CONTROL_TARGET(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SET_ACTUATOR_CONTROL_TARGET',
+        _type: 'SET_ACTUATOR_CONTROL_TARGET',
         time_usec: readU64(v, 0),
         controls: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true)],
         group_mlx: v.getUint8(40),
         target_system: v.getUint8(41),
         target_component: v.getUint8(42),
-    };
+    });
 }
 function decode_ACTUATOR_CONTROL_TARGET(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ACTUATOR_CONTROL_TARGET',
+        _type: 'ACTUATOR_CONTROL_TARGET',
         time_usec: readU64(v, 0),
         controls: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true)],
         group_mlx: v.getUint8(40),
-    };
+    });
 }
 function decode_ALTITUDE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ALTITUDE',
+        _type: 'ALTITUDE',
         time_usec: readU64(v, 0),
         altitude_monotonic: v.getFloat32(8, true),
         altitude_amsl: v.getFloat32(12, true),
@@ -6262,34 +6490,37 @@ function decode_ALTITUDE(p) {
         altitude_relative: v.getFloat32(20, true),
         altitude_terrain: v.getFloat32(24, true),
         bottom_clearance: v.getFloat32(28, true),
-    };
+    });
 }
 function decode_RESOURCE_REQUEST(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RESOURCE_REQUEST',
+        _type: 'RESOURCE_REQUEST',
         request_id: v.getUint8(0),
         uri_type: v.getUint8(1),
         uri: p.slice(2, 122),
         transfer_type: v.getUint8(122),
         storage: p.slice(123, 243),
-    };
+    });
 }
 function decode_SCALED_PRESSURE3(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SCALED_PRESSURE3',
+        _type: 'SCALED_PRESSURE3',
         time_boot_ms: v.getUint32(0, true),
         press_abs: v.getFloat32(4, true),
         press_diff: v.getFloat32(8, true),
         temperature: v.getInt16(12, true),
         temperature_press_diff: v.getInt16(14, true),
-    };
+    });
 }
 function decode_FOLLOW_TARGET(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'FOLLOW_TARGET',
+        _type: 'FOLLOW_TARGET',
         timestamp: readU64(v, 0),
         custom_state: readU64(v, 8),
         lat: v.getInt32(16, true),
@@ -6301,12 +6532,13 @@ function decode_FOLLOW_TARGET(p) {
         rates: [v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true)],
         position_cov: [v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true)],
         est_capabilities: v.getUint8(92),
-    };
+    });
 }
 function decode_CONTROL_SYSTEM_STATE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CONTROL_SYSTEM_STATE',
+        _type: 'CONTROL_SYSTEM_STATE',
         time_usec: readU64(v, 0),
         x_acc: v.getFloat32(8, true),
         y_acc: v.getFloat32(12, true),
@@ -6324,12 +6556,13 @@ function decode_CONTROL_SYSTEM_STATE(p) {
         roll_rate: v.getFloat32(88, true),
         pitch_rate: v.getFloat32(92, true),
         yaw_rate: v.getFloat32(96, true),
-    };
+    });
 }
 function decode_BATTERY_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'BATTERY_STATUS',
+        _type: 'BATTERY_STATUS',
         current_consumed: v.getInt32(0, true),
         energy_consumed: v.getInt32(4, true),
         temperature: v.getInt16(8, true),
@@ -6344,12 +6577,13 @@ function decode_BATTERY_STATUS(p) {
         voltages_ext: [v.getUint16(41, true), v.getUint16(43, true), v.getUint16(45, true), v.getUint16(47, true)],
         mode: v.getUint8(49),
         fault_bitmask: v.getUint32(50, true),
-    };
+    });
 }
 function decode_LANDING_TARGET(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LANDING_TARGET',
+        _type: 'LANDING_TARGET',
         time_usec: readU64(v, 0),
         angle_x: v.getFloat32(8, true),
         angle_y: v.getFloat32(12, true),
@@ -6364,23 +6598,25 @@ function decode_LANDING_TARGET(p) {
         q: [v.getFloat32(42, true), v.getFloat32(46, true), v.getFloat32(50, true), v.getFloat32(54, true)],
         type: v.getUint8(58),
         position_valid: v.getUint8(59),
-    };
+    });
 }
 function decode_FENCE_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'FENCE_STATUS',
+        _type: 'FENCE_STATUS',
         breach_time: v.getUint32(0, true),
         breach_count: v.getUint16(4, true),
         breach_status: v.getUint8(6),
         breach_type: v.getUint8(7),
         breach_mitigation: v.getUint8(8),
-    };
+    });
 }
 function decode_MAG_CAL_REPORT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MAG_CAL_REPORT',
+        _type: 'MAG_CAL_REPORT',
         fitness: v.getFloat32(0, true),
         ofs_x: v.getFloat32(4, true),
         ofs_y: v.getFloat32(8, true),
@@ -6399,12 +6635,13 @@ function decode_MAG_CAL_REPORT(p) {
         old_orientation: v.getUint8(48),
         new_orientation: v.getUint8(49),
         scale_factor: v.getFloat32(50, true),
-    };
+    });
 }
 function decode_EFI_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'EFI_STATUS',
+        _type: 'EFI_STATUS',
         ecu_index: v.getFloat32(0, true),
         rpm: v.getFloat32(4, true),
         fuel_consumed: v.getFloat32(8, true),
@@ -6424,12 +6661,13 @@ function decode_EFI_STATUS(p) {
         health: v.getUint8(64),
         ignition_voltage: v.getFloat32(65, true),
         fuel_pressure: v.getFloat32(69, true),
-    };
+    });
 }
 function decode_ESTIMATOR_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ESTIMATOR_STATUS',
+        _type: 'ESTIMATOR_STATUS',
         time_usec: readU64(v, 0),
         vel_ratio: v.getFloat32(8, true),
         pos_horiz_ratio: v.getFloat32(12, true),
@@ -6440,12 +6678,13 @@ function decode_ESTIMATOR_STATUS(p) {
         pos_horiz_accuracy: v.getFloat32(32, true),
         pos_vert_accuracy: v.getFloat32(36, true),
         flags: v.getUint16(40, true),
-    };
+    });
 }
 function decode_WIND_COV(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'WIND_COV',
+        _type: 'WIND_COV',
         time_usec: readU64(v, 0),
         wind_x: v.getFloat32(8, true),
         wind_y: v.getFloat32(12, true),
@@ -6455,12 +6694,13 @@ function decode_WIND_COV(p) {
         wind_alt: v.getFloat32(28, true),
         horiz_accuracy: v.getFloat32(32, true),
         vert_accuracy: v.getFloat32(36, true),
-    };
+    });
 }
 function decode_GPS_INPUT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GPS_INPUT',
+        _type: 'GPS_INPUT',
         time_usec: readU64(v, 0),
         time_week_ms: v.getUint32(8, true),
         lat: v.getInt32(12, true),
@@ -6480,21 +6720,23 @@ function decode_GPS_INPUT(p) {
         fix_type: v.getUint8(61),
         satellites_visible: v.getUint8(62),
         yaw: v.getUint16(63, true),
-    };
+    });
 }
 function decode_GPS_RTCM_DATA(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GPS_RTCM_DATA',
+        _type: 'GPS_RTCM_DATA',
         flags: v.getUint8(0),
         len: v.getUint8(1),
         data: p.slice(2, 182),
-    };
+    });
 }
 function decode_HIGH_LATENCY(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HIGH_LATENCY',
+        _type: 'HIGH_LATENCY',
         custom_mode: v.getUint32(0, true),
         latitude: v.getInt32(4, true),
         longitude: v.getInt32(8, true),
@@ -6519,12 +6761,13 @@ function decode_HIGH_LATENCY(p) {
         temperature_air: v.getInt8(37),
         failsafe: v.getUint8(38),
         wp_num: v.getUint8(39),
-    };
+    });
 }
 function decode_HIGH_LATENCY2(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HIGH_LATENCY2',
+        _type: 'HIGH_LATENCY2',
         timestamp: v.getUint32(0, true),
         latitude: v.getInt32(4, true),
         longitude: v.getInt32(8, true),
@@ -6552,12 +6795,13 @@ function decode_HIGH_LATENCY2(p) {
         custom0: v.getInt8(39),
         custom1: v.getInt8(40),
         custom2: v.getInt8(41),
-    };
+    });
 }
 function decode_VIBRATION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'VIBRATION',
+        _type: 'VIBRATION',
         time_usec: readU64(v, 0),
         vibration_x: v.getFloat32(8, true),
         vibration_y: v.getFloat32(12, true),
@@ -6565,12 +6809,13 @@ function decode_VIBRATION(p) {
         clipping_0: v.getUint32(20, true),
         clipping_1: v.getUint32(24, true),
         clipping_2: v.getUint32(28, true),
-    };
+    });
 }
 function decode_HOME_POSITION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HOME_POSITION',
+        _type: 'HOME_POSITION',
         latitude: v.getInt32(0, true),
         longitude: v.getInt32(4, true),
         altitude: v.getInt32(8, true),
@@ -6582,12 +6827,13 @@ function decode_HOME_POSITION(p) {
         approach_y: v.getFloat32(44, true),
         approach_z: v.getFloat32(48, true),
         time_usec: readU64(v, 52),
-    };
+    });
 }
 function decode_SET_HOME_POSITION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SET_HOME_POSITION',
+        _type: 'SET_HOME_POSITION',
         latitude: v.getInt32(0, true),
         longitude: v.getInt32(4, true),
         altitude: v.getInt32(8, true),
@@ -6600,28 +6846,31 @@ function decode_SET_HOME_POSITION(p) {
         approach_z: v.getFloat32(48, true),
         target_system: v.getUint8(52),
         time_usec: readU64(v, 53),
-    };
+    });
 }
 function decode_MESSAGE_INTERVAL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MESSAGE_INTERVAL',
+        _type: 'MESSAGE_INTERVAL',
         interval_us: v.getInt32(0, true),
         message_id: v.getUint16(4, true),
-    };
+    });
 }
 function decode_EXTENDED_SYS_STATE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'EXTENDED_SYS_STATE',
+        _type: 'EXTENDED_SYS_STATE',
         vtol_state: v.getUint8(0),
         landed_state: v.getUint8(1),
-    };
+    });
 }
 function decode_ADSB_VEHICLE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ADSB_VEHICLE',
+        _type: 'ADSB_VEHICLE',
         ICAO_address: v.getUint32(0, true),
         lat: v.getInt32(4, true),
         lon: v.getInt32(8, true),
@@ -6635,12 +6884,13 @@ function decode_ADSB_VEHICLE(p) {
         callsign: decodeStr(p, 27, 9),
         emitter_type: v.getUint8(36),
         tslc: v.getUint8(37),
-    };
+    });
 }
 function decode_COLLISION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'COLLISION',
+        _type: 'COLLISION',
         id: v.getUint32(0, true),
         time_to_minimum_delta: v.getFloat32(4, true),
         altitude_minimum_delta: v.getFloat32(8, true),
@@ -6648,110 +6898,121 @@ function decode_COLLISION(p) {
         src: v.getUint8(16),
         action: v.getUint8(17),
         threat_level: v.getUint8(18),
-    };
+    });
 }
 function decode_V2_EXTENSION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'V2_EXTENSION',
+        _type: 'V2_EXTENSION',
         message_type: v.getUint16(0, true),
         target_network: v.getUint8(2),
         target_system: v.getUint8(3),
         target_component: v.getUint8(4),
         payload: p.slice(5, 254),
-    };
+    });
 }
 function decode_MEMORY_VECT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MEMORY_VECT',
+        _type: 'MEMORY_VECT',
         address: v.getUint16(0, true),
         ver: v.getUint8(2),
         type: v.getUint8(3),
         value: p.slice(4, 36),
-    };
+    });
 }
 function decode_DEBUG_VECT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DEBUG_VECT',
+        _type: 'DEBUG_VECT',
         time_usec: readU64(v, 0),
         x: v.getFloat32(8, true),
         y: v.getFloat32(12, true),
         z: v.getFloat32(16, true),
         name: decodeStr(p, 20, 10),
-    };
+    });
 }
 function decode_NAMED_VALUE_FLOAT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'NAMED_VALUE_FLOAT',
+        _type: 'NAMED_VALUE_FLOAT',
         time_boot_ms: v.getUint32(0, true),
         value: v.getFloat32(4, true),
         name: decodeStr(p, 8, 10),
-    };
+    });
 }
 function decode_NAMED_VALUE_INT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'NAMED_VALUE_INT',
+        _type: 'NAMED_VALUE_INT',
         time_boot_ms: v.getUint32(0, true),
         value: v.getInt32(4, true),
         name: decodeStr(p, 8, 10),
-    };
+    });
 }
 function decode_STATUSTEXT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'STATUSTEXT',
+        _type: 'STATUSTEXT',
         severity: v.getUint8(0),
         text: decodeStr(p, 1, 50),
         id: v.getUint16(51, true),
         chunk_seq: v.getUint8(53),
-    };
+    });
 }
 function decode_DEBUG(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DEBUG',
+        _type: 'DEBUG',
         time_boot_ms: v.getUint32(0, true),
         value: v.getFloat32(4, true),
         ind: v.getUint8(8),
-    };
+    });
 }
 function decode_SETUP_SIGNING(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SETUP_SIGNING',
+        _type: 'SETUP_SIGNING',
         initial_timestamp: readU64(v, 0),
         target_system: v.getUint8(8),
         target_component: v.getUint8(9),
         secret_key: p.slice(10, 42),
-    };
+    });
 }
 function decode_BUTTON_CHANGE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'BUTTON_CHANGE',
+        _type: 'BUTTON_CHANGE',
         time_boot_ms: v.getUint32(0, true),
         last_change_ms: v.getUint32(4, true),
         state: v.getUint8(8),
-    };
+    });
 }
 function decode_PLAY_TUNE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PLAY_TUNE',
+        _type: 'PLAY_TUNE',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         tune: decodeStr(p, 2, 30),
         tune2: decodeStr(p, 32, 200),
-    };
+    });
 }
 function decode_CAMERA_INFORMATION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAMERA_INFORMATION',
+        _type: 'CAMERA_INFORMATION',
         time_boot_ms: v.getUint32(0, true),
         firmware_version: v.getUint32(4, true),
         focal_length: v.getFloat32(8, true),
@@ -6766,22 +7027,24 @@ function decode_CAMERA_INFORMATION(p) {
         lens_id: v.getUint8(94),
         cam_definition_uri: decodeStr(p, 95, 140),
         gimbal_device_id: v.getUint8(235),
-    };
+    });
 }
 function decode_CAMERA_SETTINGS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAMERA_SETTINGS',
+        _type: 'CAMERA_SETTINGS',
         time_boot_ms: v.getUint32(0, true),
         mode_id: v.getUint8(4),
         zoomLevel: v.getFloat32(5, true),
         focusLevel: v.getFloat32(9, true),
-    };
+    });
 }
 function decode_STORAGE_INFORMATION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'STORAGE_INFORMATION',
+        _type: 'STORAGE_INFORMATION',
         time_boot_ms: v.getUint32(0, true),
         total_capacity: v.getFloat32(4, true),
         used_capacity: v.getFloat32(8, true),
@@ -6793,12 +7056,13 @@ function decode_STORAGE_INFORMATION(p) {
         status: v.getUint8(26),
         type: v.getUint8(27),
         name: decodeStr(p, 28, 32),
-    };
+    });
 }
 function decode_CAMERA_CAPTURE_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAMERA_CAPTURE_STATUS',
+        _type: 'CAMERA_CAPTURE_STATUS',
         time_boot_ms: v.getUint32(0, true),
         image_interval: v.getFloat32(4, true),
         recording_time_ms: v.getUint32(8, true),
@@ -6806,12 +7070,13 @@ function decode_CAMERA_CAPTURE_STATUS(p) {
         image_status: v.getUint8(16),
         video_status: v.getUint8(17),
         image_count: v.getInt32(18, true),
-    };
+    });
 }
 function decode_CAMERA_IMAGE_CAPTURED(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAMERA_IMAGE_CAPTURED',
+        _type: 'CAMERA_IMAGE_CAPTURED',
         time_utc: readU64(v, 0),
         time_boot_ms: v.getUint32(8, true),
         lat: v.getInt32(12, true),
@@ -6823,67 +7088,73 @@ function decode_CAMERA_IMAGE_CAPTURED(p) {
         camera_id: v.getUint8(48),
         capture_result: v.getInt8(49),
         file_url: decodeStr(p, 50, 205),
-    };
+    });
 }
 function decode_FLIGHT_INFORMATION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'FLIGHT_INFORMATION',
+        _type: 'FLIGHT_INFORMATION',
         arming_time_utc: readU64(v, 0),
         takeoff_time_utc: readU64(v, 8),
         flight_uuid: readU64(v, 16),
         time_boot_ms: v.getUint32(24, true),
         landing_time: v.getUint32(28, true),
-    };
+    });
 }
 function decode_MOUNT_ORIENTATION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'MOUNT_ORIENTATION',
+        _type: 'MOUNT_ORIENTATION',
         time_boot_ms: v.getUint32(0, true),
         roll: v.getFloat32(4, true),
         pitch: v.getFloat32(8, true),
         yaw: v.getFloat32(12, true),
         yaw_absolute: v.getFloat32(16, true),
-    };
+    });
 }
 function decode_LOGGING_DATA(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOGGING_DATA',
+        _type: 'LOGGING_DATA',
         sequence: v.getUint16(0, true),
         target_system: v.getUint8(2),
         target_component: v.getUint8(3),
         length: v.getUint8(4),
         first_message_offset: v.getUint8(5),
         data: p.slice(6, 255),
-    };
+    });
 }
 function decode_LOGGING_DATA_ACKED(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOGGING_DATA_ACKED',
+        _type: 'LOGGING_DATA_ACKED',
         sequence: v.getUint16(0, true),
         target_system: v.getUint8(2),
         target_component: v.getUint8(3),
         length: v.getUint8(4),
         first_message_offset: v.getUint8(5),
         data: p.slice(6, 255),
-    };
+    });
 }
 function decode_LOGGING_ACK(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOGGING_ACK',
+        _type: 'LOGGING_ACK',
         sequence: v.getUint16(0, true),
         target_system: v.getUint8(2),
         target_component: v.getUint8(3),
-    };
+    });
 }
 function decode_VIDEO_STREAM_INFORMATION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'VIDEO_STREAM_INFORMATION',
+        _type: 'VIDEO_STREAM_INFORMATION',
         framerate: v.getFloat32(0, true),
         bitrate: v.getUint32(4, true),
         flags: v.getUint16(8, true),
@@ -6897,12 +7168,13 @@ function decode_VIDEO_STREAM_INFORMATION(p) {
         name: decodeStr(p, 21, 32),
         uri: decodeStr(p, 53, 160),
         encoding: v.getUint8(213),
-    };
+    });
 }
 function decode_VIDEO_STREAM_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'VIDEO_STREAM_STATUS',
+        _type: 'VIDEO_STREAM_STATUS',
         framerate: v.getFloat32(0, true),
         bitrate: v.getUint32(4, true),
         flags: v.getUint16(8, true),
@@ -6911,12 +7183,13 @@ function decode_VIDEO_STREAM_STATUS(p) {
         rotation: v.getUint16(14, true),
         hfov: v.getUint16(16, true),
         stream_id: v.getUint8(18),
-    };
+    });
 }
 function decode_CAMERA_FOV_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAMERA_FOV_STATUS',
+        _type: 'CAMERA_FOV_STATUS',
         time_boot_ms: v.getUint32(0, true),
         lat_camera: v.getInt32(4, true),
         lon_camera: v.getInt32(8, true),
@@ -6927,12 +7200,13 @@ function decode_CAMERA_FOV_STATUS(p) {
         q: [v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true)],
         hfov: v.getFloat32(44, true),
         vfov: v.getFloat32(48, true),
-    };
+    });
 }
 function decode_CAMERA_TRACKING_IMAGE_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAMERA_TRACKING_IMAGE_STATUS',
+        _type: 'CAMERA_TRACKING_IMAGE_STATUS',
         point_x: v.getFloat32(0, true),
         point_y: v.getFloat32(4, true),
         radius: v.getFloat32(8, true),
@@ -6943,12 +7217,13 @@ function decode_CAMERA_TRACKING_IMAGE_STATUS(p) {
         tracking_status: v.getUint8(28),
         tracking_mode: v.getUint8(29),
         target_data: v.getUint8(30),
-    };
+    });
 }
 function decode_CAMERA_TRACKING_GEO_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAMERA_TRACKING_GEO_STATUS',
+        _type: 'CAMERA_TRACKING_GEO_STATUS',
         lat: v.getInt32(0, true),
         lon: v.getInt32(4, true),
         alt: v.getFloat32(8, true),
@@ -6962,12 +7237,13 @@ function decode_CAMERA_TRACKING_GEO_STATUS(p) {
         hdg: v.getFloat32(40, true),
         hdg_acc: v.getFloat32(44, true),
         tracking_status: v.getUint8(48),
-    };
+    });
 }
 function decode_CAMERA_THERMAL_RANGE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAMERA_THERMAL_RANGE',
+        _type: 'CAMERA_THERMAL_RANGE',
         time_boot_ms: v.getUint32(0, true),
         max: v.getFloat32(4, true),
         max_point_x: v.getFloat32(8, true),
@@ -6977,12 +7253,13 @@ function decode_CAMERA_THERMAL_RANGE(p) {
         min_point_y: v.getFloat32(24, true),
         stream_id: v.getUint8(28),
         camera_device_id: v.getUint8(29),
-    };
+    });
 }
 function decode_GIMBAL_MANAGER_INFORMATION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GIMBAL_MANAGER_INFORMATION',
+        _type: 'GIMBAL_MANAGER_INFORMATION',
         time_boot_ms: v.getUint32(0, true),
         cap_flags: v.getUint32(4, true),
         roll_min: v.getFloat32(8, true),
@@ -6992,12 +7269,13 @@ function decode_GIMBAL_MANAGER_INFORMATION(p) {
         yaw_min: v.getFloat32(24, true),
         yaw_max: v.getFloat32(28, true),
         gimbal_device_id: v.getUint8(32),
-    };
+    });
 }
 function decode_GIMBAL_MANAGER_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GIMBAL_MANAGER_STATUS',
+        _type: 'GIMBAL_MANAGER_STATUS',
         time_boot_ms: v.getUint32(0, true),
         flags: v.getUint32(4, true),
         gimbal_device_id: v.getUint8(8),
@@ -7005,12 +7283,13 @@ function decode_GIMBAL_MANAGER_STATUS(p) {
         primary_control_compid: v.getUint8(10),
         secondary_control_sysid: v.getUint8(11),
         secondary_control_compid: v.getUint8(12),
-    };
+    });
 }
 function decode_GIMBAL_MANAGER_SET_ATTITUDE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GIMBAL_MANAGER_SET_ATTITUDE',
+        _type: 'GIMBAL_MANAGER_SET_ATTITUDE',
         flags: v.getUint32(0, true),
         q: [v.getFloat32(4, true), v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true)],
         angular_velocity_x: v.getFloat32(20, true),
@@ -7019,12 +7298,13 @@ function decode_GIMBAL_MANAGER_SET_ATTITUDE(p) {
         target_system: v.getUint8(32),
         target_component: v.getUint8(33),
         gimbal_device_id: v.getUint8(34),
-    };
+    });
 }
 function decode_GIMBAL_DEVICE_INFORMATION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GIMBAL_DEVICE_INFORMATION',
+        _type: 'GIMBAL_DEVICE_INFORMATION',
         uid: readU64(v, 0),
         time_boot_ms: v.getUint32(8, true),
         firmware_version: v.getUint32(12, true),
@@ -7042,12 +7322,13 @@ function decode_GIMBAL_DEVICE_INFORMATION(p) {
         custom_name: decodeStr(p, 112, 32),
         gimbal_device_id: v.getUint8(144),
         cap_flags2: v.getUint32(145, true),
-    };
+    });
 }
 function decode_GIMBAL_DEVICE_SET_ATTITUDE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GIMBAL_DEVICE_SET_ATTITUDE',
+        _type: 'GIMBAL_DEVICE_SET_ATTITUDE',
         q: [v.getFloat32(0, true), v.getFloat32(4, true), v.getFloat32(8, true), v.getFloat32(12, true)],
         angular_velocity_x: v.getFloat32(16, true),
         angular_velocity_y: v.getFloat32(20, true),
@@ -7055,12 +7336,13 @@ function decode_GIMBAL_DEVICE_SET_ATTITUDE(p) {
         flags: v.getUint16(28, true),
         target_system: v.getUint8(30),
         target_component: v.getUint8(31),
-    };
+    });
 }
 function decode_GIMBAL_DEVICE_ATTITUDE_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GIMBAL_DEVICE_ATTITUDE_STATUS',
+        _type: 'GIMBAL_DEVICE_ATTITUDE_STATUS',
         time_boot_ms: v.getUint32(0, true),
         q: [v.getFloat32(4, true), v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true)],
         angular_velocity_x: v.getFloat32(20, true),
@@ -7073,12 +7355,13 @@ function decode_GIMBAL_DEVICE_ATTITUDE_STATUS(p) {
         delta_yaw: v.getFloat32(40, true),
         delta_yaw_velocity: v.getFloat32(44, true),
         gimbal_device_id: v.getUint8(48),
-    };
+    });
 }
 function decode_AUTOPILOT_STATE_FOR_GIMBAL_DEVICE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AUTOPILOT_STATE_FOR_GIMBAL_DEVICE',
+        _type: 'AUTOPILOT_STATE_FOR_GIMBAL_DEVICE',
         time_boot_us: readU64(v, 0),
         q: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true)],
         q_estimated_delay_us: v.getUint32(24, true),
@@ -7092,12 +7375,13 @@ function decode_AUTOPILOT_STATE_FOR_GIMBAL_DEVICE(p) {
         target_component: v.getUint8(51),
         landed_state: v.getUint8(52),
         angular_velocity_z: v.getFloat32(53, true),
-    };
+    });
 }
 function decode_GIMBAL_MANAGER_SET_PITCHYAW(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GIMBAL_MANAGER_SET_PITCHYAW',
+        _type: 'GIMBAL_MANAGER_SET_PITCHYAW',
         flags: v.getUint32(0, true),
         pitch: v.getFloat32(4, true),
         yaw: v.getFloat32(8, true),
@@ -7106,12 +7390,13 @@ function decode_GIMBAL_MANAGER_SET_PITCHYAW(p) {
         target_system: v.getUint8(20),
         target_component: v.getUint8(21),
         gimbal_device_id: v.getUint8(22),
-    };
+    });
 }
 function decode_GIMBAL_MANAGER_SET_MANUAL_CONTROL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GIMBAL_MANAGER_SET_MANUAL_CONTROL',
+        _type: 'GIMBAL_MANAGER_SET_MANUAL_CONTROL',
         flags: v.getUint32(0, true),
         pitch: v.getFloat32(4, true),
         yaw: v.getFloat32(8, true),
@@ -7120,31 +7405,54 @@ function decode_GIMBAL_MANAGER_SET_MANUAL_CONTROL(p) {
         target_system: v.getUint8(20),
         target_component: v.getUint8(21),
         gimbal_device_id: v.getUint8(22),
-    };
+    });
 }
 function decode_AIRSPEED(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AIRSPEED',
+        _type: 'AIRSPEED',
         airspeed: v.getFloat32(0, true),
         raw_press: v.getFloat32(4, true),
         temperature: v.getInt16(8, true),
         id: v.getUint8(10),
         flags: v.getUint8(11),
-    };
+    });
+}
+function decode_GLOBAL_POSITION_SENSOR(p) {
+    const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
+    return _dualProxy({
+        _msgName: 'GLOBAL_POSITION_SENSOR',
+        _type: 'GLOBAL_POSITION_SENSOR',
+        time_usec: readU64(v, 0),
+        processing_time: v.getUint32(8, true),
+        lat: v.getInt32(12, true),
+        lon: v.getInt32(16, true),
+        alt_ellipsoid: v.getFloat32(20, true),
+        alt: v.getFloat32(24, true),
+        eph: v.getFloat32(28, true),
+        epv: v.getFloat32(32, true),
+        target_system: v.getUint8(36),
+        target_component: v.getUint8(37),
+        id: v.getUint8(38),
+        source: v.getUint8(39),
+        flags: v.getUint8(40),
+    });
 }
 function decode_WIFI_CONFIG_AP(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'WIFI_CONFIG_AP',
+        _type: 'WIFI_CONFIG_AP',
         ssid: decodeStr(p, 0, 32),
         password: decodeStr(p, 32, 64),
-    };
+    });
 }
 function decode_AIS_VESSEL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AIS_VESSEL',
+        _type: 'AIS_VESSEL',
         MMSI: v.getUint32(0, true),
         lat: v.getInt32(4, true),
         lon: v.getInt32(8, true),
@@ -7162,24 +7470,26 @@ function decode_AIS_VESSEL(p) {
         dimension_starboard: v.getUint8(30),
         callsign: decodeStr(p, 31, 7),
         name: decodeStr(p, 38, 20),
-    };
+    });
 }
 function decode_UAVCAN_NODE_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'UAVCAN_NODE_STATUS',
+        _type: 'UAVCAN_NODE_STATUS',
         time_usec: readU64(v, 0),
         uptime_sec: v.getUint32(8, true),
         vendor_specific_status_code: v.getUint16(12, true),
         health: v.getUint8(14),
         mode: v.getUint8(15),
         sub_mode: v.getUint8(16),
-    };
+    });
 }
 function decode_UAVCAN_NODE_INFO(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'UAVCAN_NODE_INFO',
+        _type: 'UAVCAN_NODE_INFO',
         time_usec: readU64(v, 0),
         uptime_sec: v.getUint32(8, true),
         sw_vcs_commit: v.getUint32(12, true),
@@ -7189,62 +7499,68 @@ function decode_UAVCAN_NODE_INFO(p) {
         hw_unique_id: p.slice(98, 114),
         sw_version_major: v.getUint8(114),
         sw_version_minor: v.getUint8(115),
-    };
+    });
 }
 function decode_PARAM_EXT_REQUEST_READ(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PARAM_EXT_REQUEST_READ',
+        _type: 'PARAM_EXT_REQUEST_READ',
         param_index: v.getInt16(0, true),
         target_system: v.getUint8(2),
         target_component: v.getUint8(3),
         param_id: decodeStr(p, 4, 16),
-    };
+    });
 }
 function decode_PARAM_EXT_REQUEST_LIST(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PARAM_EXT_REQUEST_LIST',
+        _type: 'PARAM_EXT_REQUEST_LIST',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
-    };
+    });
 }
 function decode_PARAM_EXT_VALUE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PARAM_EXT_VALUE',
+        _type: 'PARAM_EXT_VALUE',
         param_count: v.getUint16(0, true),
         param_index: v.getUint16(2, true),
         param_id: decodeStr(p, 4, 16),
         param_value: decodeStr(p, 20, 128),
         param_type: v.getUint8(148),
-    };
+    });
 }
 function decode_PARAM_EXT_SET(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PARAM_EXT_SET',
+        _type: 'PARAM_EXT_SET',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         param_id: decodeStr(p, 2, 16),
         param_value: decodeStr(p, 18, 128),
         param_type: v.getUint8(146),
-    };
+    });
 }
 function decode_PARAM_EXT_ACK(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PARAM_EXT_ACK',
+        _type: 'PARAM_EXT_ACK',
         param_id: decodeStr(p, 0, 16),
         param_value: decodeStr(p, 16, 128),
         param_type: v.getUint8(144),
         param_result: v.getUint8(145),
-    };
+    });
 }
 function decode_OBSTACLE_DISTANCE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OBSTACLE_DISTANCE',
+        _type: 'OBSTACLE_DISTANCE',
         time_usec: readU64(v, 0),
         distances: [v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true), v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true), v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true), v.getUint16(32, true), v.getUint16(34, true), v.getUint16(36, true), v.getUint16(38, true), v.getUint16(40, true), v.getUint16(42, true), v.getUint16(44, true), v.getUint16(46, true), v.getUint16(48, true), v.getUint16(50, true), v.getUint16(52, true), v.getUint16(54, true), v.getUint16(56, true), v.getUint16(58, true), v.getUint16(60, true), v.getUint16(62, true), v.getUint16(64, true), v.getUint16(66, true), v.getUint16(68, true), v.getUint16(70, true), v.getUint16(72, true), v.getUint16(74, true), v.getUint16(76, true), v.getUint16(78, true), v.getUint16(80, true), v.getUint16(82, true), v.getUint16(84, true), v.getUint16(86, true), v.getUint16(88, true), v.getUint16(90, true), v.getUint16(92, true), v.getUint16(94, true), v.getUint16(96, true), v.getUint16(98, true), v.getUint16(100, true), v.getUint16(102, true), v.getUint16(104, true), v.getUint16(106, true), v.getUint16(108, true), v.getUint16(110, true), v.getUint16(112, true), v.getUint16(114, true), v.getUint16(116, true), v.getUint16(118, true), v.getUint16(120, true), v.getUint16(122, true), v.getUint16(124, true), v.getUint16(126, true), v.getUint16(128, true), v.getUint16(130, true), v.getUint16(132, true), v.getUint16(134, true), v.getUint16(136, true), v.getUint16(138, true), v.getUint16(140, true), v.getUint16(142, true), v.getUint16(144, true), v.getUint16(146, true), v.getUint16(148, true), v.getUint16(150, true)],
         min_distance: v.getUint16(152, true),
@@ -7254,12 +7570,13 @@ function decode_OBSTACLE_DISTANCE(p) {
         increment_f: v.getFloat32(158, true),
         angle_offset: v.getFloat32(162, true),
         frame: v.getUint8(166),
-    };
+    });
 }
 function decode_ODOMETRY(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ODOMETRY',
+        _type: 'ODOMETRY',
         time_usec: readU64(v, 0),
         x: v.getFloat32(8, true),
         y: v.getFloat32(12, true),
@@ -7278,12 +7595,13 @@ function decode_ODOMETRY(p) {
         reset_counter: v.getUint8(230),
         estimator_type: v.getUint8(231),
         quality: v.getInt8(232),
-    };
+    });
 }
 function decode_TRAJECTORY_REPRESENTATION_WAYPOINTS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'TRAJECTORY_REPRESENTATION_WAYPOINTS',
+        _type: 'TRAJECTORY_REPRESENTATION_WAYPOINTS',
         time_usec: readU64(v, 0),
         pos_x: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true)],
         pos_y: [v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true)],
@@ -7298,12 +7616,13 @@ function decode_TRAJECTORY_REPRESENTATION_WAYPOINTS(p) {
         vel_yaw: [v.getFloat32(208, true), v.getFloat32(212, true), v.getFloat32(216, true), v.getFloat32(220, true), v.getFloat32(224, true)],
         command: [v.getUint16(228, true), v.getUint16(230, true), v.getUint16(232, true), v.getUint16(234, true), v.getUint16(236, true)],
         valid_points: v.getUint8(238),
-    };
+    });
 }
 function decode_TRAJECTORY_REPRESENTATION_BEZIER(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'TRAJECTORY_REPRESENTATION_BEZIER',
+        _type: 'TRAJECTORY_REPRESENTATION_BEZIER',
         time_usec: readU64(v, 0),
         pos_x: [v.getFloat32(8, true), v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true)],
         pos_y: [v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true)],
@@ -7311,12 +7630,13 @@ function decode_TRAJECTORY_REPRESENTATION_BEZIER(p) {
         delta: [v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true)],
         pos_yaw: [v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true)],
         valid_points: v.getUint8(108),
-    };
+    });
 }
 function decode_ISBD_LINK_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ISBD_LINK_STATUS',
+        _type: 'ISBD_LINK_STATUS',
         timestamp: readU64(v, 0),
         last_heartbeat: readU64(v, 8),
         failed_sessions: v.getUint16(16, true),
@@ -7325,20 +7645,22 @@ function decode_ISBD_LINK_STATUS(p) {
         ring_pending: v.getUint8(21),
         tx_session_pending: v.getUint8(22),
         rx_session_pending: v.getUint8(23),
-    };
+    });
 }
 function decode_RAW_RPM(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RAW_RPM',
+        _type: 'RAW_RPM',
         frequency: v.getFloat32(0, true),
         index: v.getUint8(4),
-    };
+    });
 }
 function decode_UTM_GLOBAL_POSITION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'UTM_GLOBAL_POSITION',
+        _type: 'UTM_GLOBAL_POSITION',
         time: readU64(v, 0),
         lat: v.getInt32(8, true),
         lon: v.getInt32(12, true),
@@ -7357,45 +7679,49 @@ function decode_UTM_GLOBAL_POSITION(p) {
         uas_id: p.slice(50, 68),
         flight_state: v.getUint8(68),
         flags: v.getUint8(69),
-    };
+    });
 }
 function decode_PARAM_ERROR(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'PARAM_ERROR',
+        _type: 'PARAM_ERROR',
         param_index: v.getInt16(0, true),
         target_system: v.getUint8(2),
         target_component: v.getUint8(3),
         param_id: decodeStr(p, 4, 16),
         error: v.getUint8(20),
-    };
+    });
 }
 function decode_DEBUG_FLOAT_ARRAY(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'DEBUG_FLOAT_ARRAY',
+        _type: 'DEBUG_FLOAT_ARRAY',
         time_usec: readU64(v, 0),
         array_id: v.getUint16(8, true),
         name: decodeStr(p, 10, 10),
         data: [v.getFloat32(20, true), v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true), v.getFloat32(116, true), v.getFloat32(120, true), v.getFloat32(124, true), v.getFloat32(128, true), v.getFloat32(132, true), v.getFloat32(136, true), v.getFloat32(140, true), v.getFloat32(144, true), v.getFloat32(148, true), v.getFloat32(152, true), v.getFloat32(156, true), v.getFloat32(160, true), v.getFloat32(164, true), v.getFloat32(168, true), v.getFloat32(172, true), v.getFloat32(176, true), v.getFloat32(180, true), v.getFloat32(184, true), v.getFloat32(188, true), v.getFloat32(192, true), v.getFloat32(196, true), v.getFloat32(200, true), v.getFloat32(204, true), v.getFloat32(208, true), v.getFloat32(212, true), v.getFloat32(216, true), v.getFloat32(220, true), v.getFloat32(224, true), v.getFloat32(228, true), v.getFloat32(232, true), v.getFloat32(236, true), v.getFloat32(240, true), v.getFloat32(244, true), v.getFloat32(248, true)],
-    };
+    });
 }
 function decode_ORBIT_EXECUTION_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ORBIT_EXECUTION_STATUS',
+        _type: 'ORBIT_EXECUTION_STATUS',
         time_usec: readU64(v, 0),
         radius: v.getFloat32(8, true),
         x: v.getInt32(12, true),
         y: v.getInt32(16, true),
         z: v.getFloat32(20, true),
         frame: v.getUint8(24),
-    };
+    });
 }
 function decode_SMART_BATTERY_INFO(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'SMART_BATTERY_INFO',
+        _type: 'SMART_BATTERY_INFO',
         capacity_full_specification: v.getInt32(0, true),
         capacity_full: v.getInt32(4, true),
         cycle_count: v.getUint16(8, true),
@@ -7413,12 +7739,13 @@ function decode_SMART_BATTERY_INFO(p) {
         discharge_maximum_current: v.getUint32(90, true),
         discharge_maximum_burst_current: v.getUint32(94, true),
         manufacture_date: decodeStr(p, 98, 11),
-    };
+    });
 }
 function decode_GENERATOR_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GENERATOR_STATUS',
+        _type: 'GENERATOR_STATUS',
         status: readU64(v, 0),
         battery_current: v.getFloat32(8, true),
         load_current: v.getFloat32(12, true),
@@ -7430,77 +7757,84 @@ function decode_GENERATOR_STATUS(p) {
         generator_speed: v.getUint16(36, true),
         rectifier_temperature: v.getInt16(38, true),
         generator_temperature: v.getInt16(40, true),
-    };
+    });
 }
 function decode_ACTUATOR_OUTPUT_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ACTUATOR_OUTPUT_STATUS',
+        _type: 'ACTUATOR_OUTPUT_STATUS',
         time_usec: readU64(v, 0),
         active: v.getUint32(8, true),
         actuator: [v.getFloat32(12, true), v.getFloat32(16, true), v.getFloat32(20, true), v.getFloat32(24, true), v.getFloat32(28, true), v.getFloat32(32, true), v.getFloat32(36, true), v.getFloat32(40, true), v.getFloat32(44, true), v.getFloat32(48, true), v.getFloat32(52, true), v.getFloat32(56, true), v.getFloat32(60, true), v.getFloat32(64, true), v.getFloat32(68, true), v.getFloat32(72, true), v.getFloat32(76, true), v.getFloat32(80, true), v.getFloat32(84, true), v.getFloat32(88, true), v.getFloat32(92, true), v.getFloat32(96, true), v.getFloat32(100, true), v.getFloat32(104, true), v.getFloat32(108, true), v.getFloat32(112, true), v.getFloat32(116, true), v.getFloat32(120, true), v.getFloat32(124, true), v.getFloat32(128, true), v.getFloat32(132, true), v.getFloat32(136, true)],
-    };
+    });
 }
 function decode_RELAY_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'RELAY_STATUS',
+        _type: 'RELAY_STATUS',
         time_boot_ms: v.getUint32(0, true),
         on: v.getUint16(4, true),
         present: v.getUint16(6, true),
-    };
+    });
 }
 function decode_TUNNEL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'TUNNEL',
+        _type: 'TUNNEL',
         payload_type: v.getUint16(0, true),
         target_system: v.getUint8(2),
         target_component: v.getUint8(3),
         payload_length: v.getUint8(4),
         payload: p.slice(5, 133),
-    };
+    });
 }
 function decode_CAN_FRAME(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAN_FRAME',
+        _type: 'CAN_FRAME',
         id: v.getUint32(0, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
         bus: v.getUint8(6),
         len: v.getUint8(7),
         data: p.slice(8, 16),
-    };
+    });
 }
 function decode_CANFD_FRAME(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CANFD_FRAME',
+        _type: 'CANFD_FRAME',
         id: v.getUint32(0, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
         bus: v.getUint8(6),
         len: v.getUint8(7),
         data: p.slice(8, 72),
-    };
+    });
 }
 function decode_CAN_FILTER_MODIFY(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CAN_FILTER_MODIFY',
+        _type: 'CAN_FILTER_MODIFY',
         ids: [v.getUint16(0, true), v.getUint16(2, true), v.getUint16(4, true), v.getUint16(6, true), v.getUint16(8, true), v.getUint16(10, true), v.getUint16(12, true), v.getUint16(14, true), v.getUint16(16, true), v.getUint16(18, true), v.getUint16(20, true), v.getUint16(22, true), v.getUint16(24, true), v.getUint16(26, true), v.getUint16(28, true), v.getUint16(30, true)],
         target_system: v.getUint8(32),
         target_component: v.getUint8(33),
         bus: v.getUint8(34),
         operation: v.getUint8(35),
         num_ids: v.getUint8(36),
-    };
+    });
 }
 function decode_ONBOARD_COMPUTER_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ONBOARD_COMPUTER_STATUS',
+        _type: 'ONBOARD_COMPUTER_STATUS',
         time_usec: readU64(v, 0),
         uptime: v.getUint32(8, true),
         ram_usage: v.getUint32(12, true),
@@ -7522,21 +7856,23 @@ function decode_ONBOARD_COMPUTER_STATUS(p) {
         temperature_board: v.getInt8(229),
         temperature_core: p.slice(230, 238),
         status_flags: v.getUint16(238, true),
-    };
+    });
 }
 function decode_WHEEL_DISTANCE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'WHEEL_DISTANCE',
+        _type: 'WHEEL_DISTANCE',
         time_usec: readU64(v, 0),
         distance: [v.getFloat64(8, true), v.getFloat64(16, true), v.getFloat64(24, true), v.getFloat64(32, true), v.getFloat64(40, true), v.getFloat64(48, true), v.getFloat64(56, true), v.getFloat64(64, true), v.getFloat64(72, true), v.getFloat64(80, true), v.getFloat64(88, true), v.getFloat64(96, true), v.getFloat64(104, true), v.getFloat64(112, true), v.getFloat64(120, true), v.getFloat64(128, true)],
         count: v.getUint8(136),
-    };
+    });
 }
 function decode_WINCH_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'WINCH_STATUS',
+        _type: 'WINCH_STATUS',
         time_usec: readU64(v, 0),
         line_length: v.getFloat32(8, true),
         speed: v.getFloat32(12, true),
@@ -7545,24 +7881,26 @@ function decode_WINCH_STATUS(p) {
         current: v.getFloat32(24, true),
         status: v.getUint32(28, true),
         temperature: v.getInt16(32, true),
-    };
+    });
 }
 function decode_OPEN_DRONE_ID_BASIC_ID(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OPEN_DRONE_ID_BASIC_ID',
+        _type: 'OPEN_DRONE_ID_BASIC_ID',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         id_or_mac: p.slice(2, 22),
         id_type: v.getUint8(22),
         ua_type: v.getUint8(23),
         uas_id: p.slice(24, 44),
-    };
+    });
 }
 function decode_OPEN_DRONE_ID_LOCATION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OPEN_DRONE_ID_LOCATION',
+        _type: 'OPEN_DRONE_ID_LOCATION',
         latitude: v.getInt32(0, true),
         longitude: v.getInt32(4, true),
         altitude_barometric: v.getFloat32(8, true),
@@ -7582,12 +7920,13 @@ function decode_OPEN_DRONE_ID_LOCATION(p) {
         barometer_accuracy: v.getUint8(56),
         speed_accuracy: v.getUint8(57),
         timestamp_accuracy: v.getUint8(58),
-    };
+    });
 }
 function decode_OPEN_DRONE_ID_AUTHENTICATION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OPEN_DRONE_ID_AUTHENTICATION',
+        _type: 'OPEN_DRONE_ID_AUTHENTICATION',
         timestamp: v.getUint32(0, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
@@ -7597,23 +7936,25 @@ function decode_OPEN_DRONE_ID_AUTHENTICATION(p) {
         last_page_index: v.getUint8(28),
         length: v.getUint8(29),
         authentication_data: p.slice(30, 53),
-    };
+    });
 }
 function decode_OPEN_DRONE_ID_SELF_ID(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OPEN_DRONE_ID_SELF_ID',
+        _type: 'OPEN_DRONE_ID_SELF_ID',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         id_or_mac: p.slice(2, 22),
         description_type: v.getUint8(22),
         description: decodeStr(p, 23, 23),
-    };
+    });
 }
 function decode_OPEN_DRONE_ID_SYSTEM(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OPEN_DRONE_ID_SYSTEM',
+        _type: 'OPEN_DRONE_ID_SYSTEM',
         operator_latitude: v.getInt32(0, true),
         operator_longitude: v.getInt32(4, true),
         area_ceiling: v.getFloat32(8, true),
@@ -7629,64 +7970,70 @@ function decode_OPEN_DRONE_ID_SYSTEM(p) {
         classification_type: v.getUint8(51),
         category_eu: v.getUint8(52),
         class_eu: v.getUint8(53),
-    };
+    });
 }
 function decode_OPEN_DRONE_ID_OPERATOR_ID(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OPEN_DRONE_ID_OPERATOR_ID',
+        _type: 'OPEN_DRONE_ID_OPERATOR_ID',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         id_or_mac: p.slice(2, 22),
         operator_id_type: v.getUint8(22),
         operator_id: decodeStr(p, 23, 20),
-    };
+    });
 }
 function decode_OPEN_DRONE_ID_MESSAGE_PACK(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OPEN_DRONE_ID_MESSAGE_PACK',
+        _type: 'OPEN_DRONE_ID_MESSAGE_PACK',
         target_system: v.getUint8(0),
         target_component: v.getUint8(1),
         id_or_mac: p.slice(2, 22),
         single_message_size: v.getUint8(22),
         msg_pack_size: v.getUint8(23),
         messages: p.slice(24, 249),
-    };
+    });
 }
 function decode_OPEN_DRONE_ID_ARM_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OPEN_DRONE_ID_ARM_STATUS',
+        _type: 'OPEN_DRONE_ID_ARM_STATUS',
         status: v.getUint8(0),
         error: decodeStr(p, 1, 50),
-    };
+    });
 }
 function decode_OPEN_DRONE_ID_SYSTEM_UPDATE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'OPEN_DRONE_ID_SYSTEM_UPDATE',
+        _type: 'OPEN_DRONE_ID_SYSTEM_UPDATE',
         operator_latitude: v.getInt32(0, true),
         operator_longitude: v.getInt32(4, true),
         operator_altitude_geo: v.getFloat32(8, true),
         timestamp: v.getUint32(12, true),
         target_system: v.getUint8(16),
         target_component: v.getUint8(17),
-    };
+    });
 }
 function decode_HYGROMETER_SENSOR(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HYGROMETER_SENSOR',
+        _type: 'HYGROMETER_SENSOR',
         temperature: v.getInt16(0, true),
         humidity: v.getUint16(2, true),
         id: v.getUint8(4),
-    };
+    });
 }
 function decode_UAVIONIX_ADSB_OUT_CFG(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'UAVIONIX_ADSB_OUT_CFG',
+        _type: 'UAVIONIX_ADSB_OUT_CFG',
         ICAO: v.getUint32(0, true),
         stallSpeed: v.getUint16(4, true),
         callsign: decodeStr(p, 6, 9),
@@ -7695,12 +8042,13 @@ function decode_UAVIONIX_ADSB_OUT_CFG(p) {
         gpsOffsetLat: v.getUint8(17),
         gpsOffsetLon: v.getUint8(18),
         rfSelect: v.getUint8(19),
-    };
+    });
 }
 function decode_UAVIONIX_ADSB_OUT_DYNAMIC(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'UAVIONIX_ADSB_OUT_DYNAMIC',
+        _type: 'UAVIONIX_ADSB_OUT_DYNAMIC',
         utcTime: v.getUint32(0, true),
         gpsLat: v.getInt32(4, true),
         gpsLon: v.getInt32(8, true),
@@ -7717,71 +8065,79 @@ function decode_UAVIONIX_ADSB_OUT_DYNAMIC(p) {
         gpsFix: v.getUint8(38),
         numSats: v.getUint8(39),
         emergencyStatus: v.getUint8(40),
-    };
+    });
 }
 function decode_UAVIONIX_ADSB_TRANSCEIVER_HEALTH_REPORT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'UAVIONIX_ADSB_TRANSCEIVER_HEALTH_REPORT',
+        _type: 'UAVIONIX_ADSB_TRANSCEIVER_HEALTH_REPORT',
         rfHealth: v.getUint8(0),
-    };
+    });
 }
 function decode_UAVIONIX_ADSB_OUT_CFG_REGISTRATION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'UAVIONIX_ADSB_OUT_CFG_REGISTRATION',
+        _type: 'UAVIONIX_ADSB_OUT_CFG_REGISTRATION',
         registration: decodeStr(p, 0, 9),
-    };
+    });
 }
 function decode_UAVIONIX_ADSB_OUT_CFG_FLIGHTID(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'UAVIONIX_ADSB_OUT_CFG_FLIGHTID',
+        _type: 'UAVIONIX_ADSB_OUT_CFG_FLIGHTID',
         flight_id: decodeStr(p, 0, 9),
-    };
+    });
 }
 function decode_UAVIONIX_ADSB_GET(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'UAVIONIX_ADSB_GET',
+        _type: 'UAVIONIX_ADSB_GET',
         ReqMessageId: v.getUint32(0, true),
-    };
+    });
 }
 function decode_UAVIONIX_ADSB_OUT_CONTROL(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'UAVIONIX_ADSB_OUT_CONTROL',
+        _type: 'UAVIONIX_ADSB_OUT_CONTROL',
         baroAltMSL: v.getInt32(0, true),
         squawk: v.getUint16(4, true),
         state: v.getUint8(6),
         emergencyStatus: v.getUint8(7),
         flight_id: decodeStr(p, 8, 8),
         x_bit: v.getUint8(16),
-    };
+    });
 }
 function decode_UAVIONIX_ADSB_OUT_STATUS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'UAVIONIX_ADSB_OUT_STATUS',
+        _type: 'UAVIONIX_ADSB_OUT_STATUS',
         squawk: v.getUint16(0, true),
         state: v.getUint8(2),
         NIC_NACp: v.getUint8(3),
         boardTemp: v.getUint8(4),
         fault: v.getUint8(5),
         flight_id: decodeStr(p, 6, 8),
-    };
+    });
 }
 function decode_ICAROUS_HEARTBEAT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ICAROUS_HEARTBEAT',
+        _type: 'ICAROUS_HEARTBEAT',
         status: v.getUint8(0),
-    };
+    });
 }
 function decode_ICAROUS_KINEMATIC_BANDS(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'ICAROUS_KINEMATIC_BANDS',
+        _type: 'ICAROUS_KINEMATIC_BANDS',
         min1: v.getFloat32(0, true),
         max1: v.getFloat32(4, true),
         min2: v.getFloat32(8, true),
@@ -7798,12 +8154,13 @@ function decode_ICAROUS_KINEMATIC_BANDS(p) {
         type3: v.getUint8(43),
         type4: v.getUint8(44),
         type5: v.getUint8(45),
-    };
+    });
 }
 function decode_LOWEHEISER_GOV_EFI(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'LOWEHEISER_GOV_EFI',
+        _type: 'LOWEHEISER_GOV_EFI',
         volt_batt: v.getFloat32(0, true),
         curr_batt: v.getFloat32(4, true),
         curr_gen: v.getFloat32(8, true),
@@ -7827,19 +8184,21 @@ function decode_LOWEHEISER_GOV_EFI(p) {
         generator_status: v.getUint16(80, true),
         efi_status: v.getUint16(82, true),
         efi_index: v.getUint8(84),
-    };
+    });
 }
 function decode_CUBEPILOT_RAW_RC(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CUBEPILOT_RAW_RC',
+        _type: 'CUBEPILOT_RAW_RC',
         rc_raw: p.slice(0, 32),
-    };
+    });
 }
 function decode_HERELINK_VIDEO_STREAM_INFORMATION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HERELINK_VIDEO_STREAM_INFORMATION',
+        _type: 'HERELINK_VIDEO_STREAM_INFORMATION',
         framerate: v.getFloat32(0, true),
         bitrate: v.getUint32(4, true),
         resolution_h: v.getUint16(8, true),
@@ -7848,12 +8207,13 @@ function decode_HERELINK_VIDEO_STREAM_INFORMATION(p) {
         camera_id: v.getUint8(14),
         status: v.getUint8(15),
         uri: decodeStr(p, 16, 230),
-    };
+    });
 }
 function decode_HERELINK_TELEM(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HERELINK_TELEM',
+        _type: 'HERELINK_TELEM',
         rf_freq: v.getUint32(0, true),
         link_bw: v.getUint32(4, true),
         link_rate: v.getUint32(8, true),
@@ -7861,46 +8221,51 @@ function decode_HERELINK_TELEM(p) {
         cpu_temp: v.getInt16(14, true),
         board_temp: v.getInt16(16, true),
         rssi: v.getUint8(18),
-    };
+    });
 }
 function decode_CUBEPILOT_FIRMWARE_UPDATE_START(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CUBEPILOT_FIRMWARE_UPDATE_START',
+        _type: 'CUBEPILOT_FIRMWARE_UPDATE_START',
         size: v.getUint32(0, true),
         crc: v.getUint32(4, true),
         target_system: v.getUint8(8),
         target_component: v.getUint8(9),
-    };
+    });
 }
 function decode_CUBEPILOT_FIRMWARE_UPDATE_RESP(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'CUBEPILOT_FIRMWARE_UPDATE_RESP',
+        _type: 'CUBEPILOT_FIRMWARE_UPDATE_RESP',
         offset: v.getUint32(0, true),
         target_system: v.getUint8(4),
         target_component: v.getUint8(5),
-    };
+    });
 }
 function decode_AIRLINK_AUTH(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AIRLINK_AUTH',
+        _type: 'AIRLINK_AUTH',
         login: decodeStr(p, 0, 50),
         password: decodeStr(p, 50, 50),
-    };
+    });
 }
 function decode_AIRLINK_AUTH_RESPONSE(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AIRLINK_AUTH_RESPONSE',
+        _type: 'AIRLINK_AUTH_RESPONSE',
         resp_type: v.getUint8(0),
-    };
+    });
 }
 function decode_GLOBAL_POSITION_INT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'GLOBAL_POSITION_INT',
+        _type: 'GLOBAL_POSITION_INT',
         time_boot_ms: v.getUint32(0, true),
         lat: v.getInt32(4, true),
         lon: v.getInt32(8, true),
@@ -7910,12 +8275,13 @@ function decode_GLOBAL_POSITION_INT(p) {
         vy: v.getInt16(22, true),
         vz: v.getInt16(24, true),
         hdg: v.getUint16(26, true),
-    };
+    });
 }
 function decode_AUTOPILOT_VERSION(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'AUTOPILOT_VERSION',
+        _type: 'AUTOPILOT_VERSION',
         capabilities: readU64(v, 0),
         uid: readU64(v, 8),
         flight_sw_version: v.getUint32(16, true),
@@ -7928,19 +8294,20 @@ function decode_AUTOPILOT_VERSION(p) {
         middleware_custom_version: p.slice(44, 52),
         os_custom_version: p.slice(52, 60),
         uid2: p.slice(60, 78),
-    };
+    });
 }
 function decode_HEARTBEAT(p) {
     const v = new DataView(p.buffer, p.byteOffset, p.byteLength);
-    return {
+    return _dualProxy({
         _msgName: 'HEARTBEAT',
+        _type: 'HEARTBEAT',
         custom_mode: v.getUint32(0, true),
         type: v.getUint8(4),
         autopilot: v.getUint8(5),
         base_mode: v.getUint8(6),
         system_status: v.getUint8(7),
         mavlink_version: v.getUint8(8),
-    };
+    });
 }
 function encode_SENSOR_OFFSETS(m) {
     const p = new Uint8Array(42);
@@ -11549,6 +11916,24 @@ function encode_AIRSPEED(m) {
     v.setUint8(11, m.flags ?? 0);
     return p;
 }
+function encode_GLOBAL_POSITION_SENSOR(m) {
+    const p = new Uint8Array(41);
+    const v = new DataView(p.buffer);
+    writeU64(v, 0, m.time_usec ?? BigInt(0));
+    v.setUint32(8, m.processing_time ?? 0, true);
+    v.setInt32(12, m.lat ?? 0, true);
+    v.setInt32(16, m.lon ?? 0, true);
+    v.setFloat32(20, m.alt_ellipsoid ?? 0, true);
+    v.setFloat32(24, m.alt ?? 0, true);
+    v.setFloat32(28, m.eph ?? 0, true);
+    v.setFloat32(32, m.epv ?? 0, true);
+    v.setUint8(36, m.target_system ?? 0);
+    v.setUint8(37, m.target_component ?? 0);
+    v.setUint8(38, m.id ?? 0);
+    v.setUint8(39, m.source ?? 0);
+    v.setUint8(40, m.flags ?? 0);
+    return p;
+}
 function encode_WIFI_CONFIG_AP(m) {
     const p = new Uint8Array(96);
     const v = new DataView(p.buffer);
@@ -12808,6 +13193,7 @@ function decodePayload(msgId, p) {
         case 287: return decode_GIMBAL_MANAGER_SET_PITCHYAW(p);
         case 288: return decode_GIMBAL_MANAGER_SET_MANUAL_CONTROL(p);
         case 295: return decode_AIRSPEED(p);
+        case 296: return decode_GLOBAL_POSITION_SENSOR(p);
         case 299: return decode_WIFI_CONFIG_AP(p);
         case 301: return decode_AIS_VESSEL(p);
         case 310: return decode_UAVCAN_NODE_STATUS(p);
@@ -13113,6 +13499,7 @@ function encodePayload(msg) {
         case 'GIMBAL_MANAGER_SET_PITCHYAW': return encode_GIMBAL_MANAGER_SET_PITCHYAW(msg);
         case 'GIMBAL_MANAGER_SET_MANUAL_CONTROL': return encode_GIMBAL_MANAGER_SET_MANUAL_CONTROL(msg);
         case 'AIRSPEED': return encode_AIRSPEED(msg);
+        case 'GLOBAL_POSITION_SENSOR': return encode_GLOBAL_POSITION_SENSOR(msg);
         case 'WIFI_CONFIG_AP': return encode_WIFI_CONFIG_AP(msg);
         case 'AIS_VESSEL': return encode_AIS_VESSEL(msg);
         case 'UAVCAN_NODE_STATUS': return encode_UAVCAN_NODE_STATUS(msg);
@@ -14274,6 +14661,21 @@ export const MSG_FIELD_TYPES = {
         'vy': { type: 'float', array_length: 0 },
         'vz': { type: 'float', array_length: 0 },
         'covariance': { type: 'float', array_length: 36 },
+    },
+    'GLOBAL_POSITION_SENSOR': {
+        'target_system': { type: 'uint8_t', array_length: 0 },
+        'target_component': { type: 'uint8_t', array_length: 0 },
+        'id': { type: 'uint8_t', array_length: 0 },
+        'time_usec': { type: 'uint64_t', array_length: 0 },
+        'processing_time': { type: 'uint32_t', array_length: 0 },
+        'source': { type: 'uint8_t', array_length: 0 },
+        'flags': { type: 'uint8_t', array_length: 0 },
+        'lat': { type: 'int32_t', array_length: 0 },
+        'lon': { type: 'int32_t', array_length: 0 },
+        'alt_ellipsoid': { type: 'float', array_length: 0 },
+        'alt': { type: 'float', array_length: 0 },
+        'eph': { type: 'float', array_length: 0 },
+        'epv': { type: 'float', array_length: 0 },
     },
     'GLOBAL_VISION_POSITION_ESTIMATE': {
         'usec': { type: 'uint64_t', array_length: 0 },
